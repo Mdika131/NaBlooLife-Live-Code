@@ -2,7 +2,7 @@
 
 [![Test](https://github.com/Mdika131/NaBlooLife-Live-Code/actions/workflows/test.yml/badge.svg)](https://github.com/Mdika131/NaBlooLife-Live-Code/actions/workflows/test.yml)
 [![Release](https://img.shields.io/github/v/release/Mdika131/NaBlooLife-Live-Code?display_name=tag&sort=semver)](https://github.com/Mdika131/NaBlooLife-Live-Code/releases)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
 
 **Write, run, and debug NaBlooLife Overhaul mods without reinstalling them.**
 

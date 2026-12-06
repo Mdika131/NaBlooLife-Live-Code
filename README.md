@@ -229,5 +229,5 @@ More detail: [Architecture](docs/ARCHITECTURE.md) ·
 
 ## License
 
-MIT for this add-on. NaBlooLife, its Workshop and their original code belong to their
+GNU General Public License v3.0 for this add-on. NaBlooLife, its Workshop and their original code belong to their
 respective authors. See [NOTICE.md](NOTICE.md).

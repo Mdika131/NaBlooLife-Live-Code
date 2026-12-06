@@ -39,5 +39,5 @@ tests and creates a release with `dist/live-code.js` when that version has no re
 
 ## License
 
-By contributing, you agree that your contribution is MIT licensed like the rest of this
+By contributing, you agree that your contribution is GNU GPL v3.0 licensed like the rest of this
 add-on.

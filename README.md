@@ -13,6 +13,17 @@ No more editing in VS Code, going back to Settings, adding the file again, and r
 **Download the mod:** [latest release](https://github.com/Mdika131/NaBlooLife-Live-Code/releases/latest)
 — the `live-code.js` asset is the single file you install.
 
+### Browser first
+
+NaBlooLife is a browser game, and Live Code is a browser mod. It runs as a normal
+`<script>` in the page, with the same access as any other mod. There is no Electron app,
+desktop wrapper, or APK change.
+
+The Node bridge is only a local helper on your PC. It serves the game to your browser,
+keeps the workspace files on disk, and provides the MCP endpoint. The game itself still
+runs in Chrome, Firefox, Safari, or the installed web app. You can also keep using the
+normal website and add `dist/live-code.js` through **Custom Mod Sources**.
+
 ## The two parts
 
 | Part | What it is | Do I need it? |
@@ -22,7 +33,7 @@ No more editing in VS Code, going back to Settings, adding the file again, and r
 
 The mod is still a single installable `.js`. The bridge is the optional non-mod
 companion; it is not another game mod, does not edit game files, and only runs on your
-computer.
+computer. The browser still runs the game; the bridge just connects it to files and MCP.
 
 ## What it feels like
 

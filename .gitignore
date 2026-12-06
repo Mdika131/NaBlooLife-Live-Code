@@ -1,0 +1,9 @@
+node_modules/
+.live-token
+.live-history/
+workspace/*
+!workspace/.gitkeep
+test/.tmp/
+*.log
+.DS_Store
+Thumbs.db

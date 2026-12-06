@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Live Code harness</title>
+    <style>
+      :root { color-scheme: dark; }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; background: #05070a; color: #e8eaed; }
+      body { font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; justify-content: center; }
+      .phone { width: 100%; max-width: 420px; height: 100vh; background: #fff; color: #222; overflow: hidden; position: relative; }
+      .topbar { height: 56px; background: #ee3d23; color: #fff; display: flex; align-items: center; padding: 0 16px; font-weight: 800; letter-spacing: .04em; }
+      .s-list { padding: 12px; }
+      .row { border: 1px solid #e4e7ec; border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+      #results { position: fixed; inset: 0 0 auto auto; width: min(520px, 90vw); max-height: 50vh; overflow: auto; margin: 12px; padding: 12px; background: #0b0f14; border: 1px solid #26303d; border-radius: 10px; font: 12px/1.5 ui-monospace, monospace; white-space: pre-wrap; z-index: 999999; }
+      .pass { color: #6ee7a8; }
+      .fail { color: #ff7a7a; }
+    </style>
+  </head>
+  <body>
+    <div class="phone">
+      <div class="topbar">NABLOOLIFE · HARNESS</div>
+      <div class="s-list" id="sList">
+        <div class="row"><b>Fake game</b><br />The Live Code panel is injected by the built mod.</div>
+      </div>
+    </div>
+    <pre id="results">starting…</pre>
+
+    <script>
+      // ---- fake game globals -------------------------------------------------
+      window.state = { money: 1234, cash: 56, dead: false, stats: { Happiness: 50 } };
+      window.say = (text) => console.log("[say]", text);
+      window.notice = (title, text) => console.log("[notice]", title, text);
+      window.play = () => {};
+      window.blSaveLife = () => Promise.resolve(true);
+      window.FL_MODS_USER = {
+        _mods: [],
+        list() { return this._mods.slice(); },
+        add(m) { const id = "um-test-" + this._mods.length; this._mods.push(Object.assign({ id, enabled: true }, m)); return id; },
+        inject() { return true; },
+        remove(id) { this._mods = this._mods.filter((m) => m.id !== id); },
+        setOn(id, on) { const m = this._mods.find((x) => x.id === id); if (m) m.enabled = on; },
+      };
+
+      // ---- fake bridge -------------------------------------------------------
+      window.__NAB_FILES__ = new Map([
+        ["welcome.js", { content: 'window.__welcome = 1;\nconsole.log("welcome");\n', mtime: Date.now() }],
+      ]);
+      window.__NAB_LOG__ = [];
+      window.__NAB_SAVES__ = [];
+      const json = (data, status = 200) =>
+        new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+      window.__NAB_FETCH_LOG__ = [];
+      window.fetch = async (input, init = {}) => {
+        const raw = typeof input === "string" ? input : (input && (input.href || input.url)) || String(input);
+        const url = new URL(raw, location.href);
+        const method = (init.method || "GET").toUpperCase();
+        const p = url.pathname;
+        window.__NAB_FETCH_LOG__.push({ url: String(url), path: p, method });
+        if (p === "/api/hello") {
+          return json({
+            ok: true,
+            version: "0.1.0",
+            workspace: "C:\\\\fake\\\\workspace",
+            gameRoot: "C:\\\\fake\\\\game",
+            allowEval: true,
+            clients: 1,
+            files: [...window.__NAB_FILES__].map(([path, f]) => ({ path, size: f.content.length, mtime: f.mtime })),
+            mcp: { url: "http://harness/mcp" },
+          });
+        }
+        if (p === "/api/files") {
+          return json({ ok: true, files: [...window.__NAB_FILES__].map(([path, f]) => ({ path, size: f.content.length, mtime: f.mtime })) });
+        }
+        if (p === "/api/file" && method === "GET") {
+          const path = url.searchParams.get("path");
+          const f = window.__NAB_FILES__.get(path);
+          if (!f) return json({ ok: false, error: { message: "not found" } }, 404);
+          return json({ ok: true, path, content: f.content, mtime: f.mtime });
+        }
+        if (p === "/api/file" && method === "POST") {
+          const body = JSON.parse(init.body || "{}");
+          window.__NAB_FILES__.set(body.path, { content: String(body.content || ""), mtime: Date.now() });
+          window.__NAB_SAVES__.push(body);
+          return json({ ok: true, path: body.path, size: String(body.content || "").length, mtime: Date.now() });
+        }
+        if (p === "/api/validate") {
+          const body = JSON.parse(init.body || "{}");
+          const code = String(body.code || "");
+          const bad = code.includes("SYNTAX_ERROR");
+          return json({
+            ok: !bad,
+            error: bad ? { message: "Unexpected token", line: 2, column: 1 } : null,
+            warnings: [],
+            size: code.length,
+          });
+        }
+        if (p === "/api/log") {
+          const body = JSON.parse(init.body || "{}");
+          for (const e of body.entries || []) window.__NAB_LOG__.push(e);
+          return json({ ok: true, accepted: (body.entries || []).length });
+        }
+        if (p === "/api/console") return json({ ok: true, entries: window.__NAB_LOG__.slice(-50) });
+        if (p === "/api/console/clear") return json({ ok: true });
+        if (p === "/api/editor" || p === "/api/reply") return json({ ok: true });
+        if (p === "/api/history") return json({ ok: true, path: url.searchParams.get("path"), versions: [] });
+        if (p === "/api/state") return json({ ok: true, clients: [{ id: "c1" }], activeMod: null, files: [] });
+        return json({ ok: true });
+      };
+
+      class FakeEventSource {
+        static all = [];
+        constructor(url) {
+          this.url = url;
+          this.listeners = new Map();
+          this.closed = false;
+          FakeEventSource.all.push(this);
+          setTimeout(() => this.emit("hello", {
+            clientId: "c1",
+            allowEval: true,
+            files: [...window.__NAB_FILES__].map(([path, f]) => ({ path, size: f.content.length, mtime: f.mtime })),
+          }), 15);
+        }
+        addEventListener(name, fn) {
+          if (!this.listeners.has(name)) this.listeners.set(name, []);
+          this.listeners.get(name).push(fn);
+        }
+        close() { this.closed = true; }
+        emit(name, data) {
+          for (const fn of this.listeners.get(name) || []) {
+            try { fn({ data: JSON.stringify(data) }); } catch (e) { console.error(e); }
+          }
+        }
+      }
+      window.EventSource = FakeEventSource;
+      window.__NAB_LIVE_BRIDGE__ = { url: "http://harness", token: "test-token", workspace: "C:\\\\fake\\\\workspace", allowEval: true, version: "0.1.0" };
+      try {
+        localStorage.removeItem("nab-live-config");
+        localStorage.removeItem("nab-live-console-height");
+        localStorage.removeItem("nab-live-fab-pos");
+        sessionStorage.removeItem("nab-live-session");
+      } catch {}
+    </script>
+    <script src="../dist/live-code.js"></script>
+    <script>
+      (() => {
+        const out = document.getElementById("results");
+        const lines = [];
+        let passed = 0;
+        const failures = [];
+        const write = (text, cls) => {
+          lines.push(text);
+          out.innerHTML = lines.map((l) => "<span class='" + (l.startsWith("FAIL") ? "fail" : l.startsWith("ok") ? "pass" : "") + "'>" + l.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]) + "</span>").join("\n");
+        };
+        const ok = (cond, name, extra) => {
+          if (cond) { passed++; write("ok   " + name); }
+          else { failures.push(name); write("FAIL " + name + (extra ? " — " + extra : "")); }
+        };
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const waitFor = async (fn, ms = 3000) => {
+          const started = Date.now();
+          while (Date.now() - started < ms) {
+            try { if (fn()) return true; } catch {}
+            await sleep(30);
+          }
+          return false;
+        };
+        const panel = () => document.querySelector("#nlcPanel") || document.querySelector(".nlc-panel") || document.querySelector("[data-nlc-panel]") || document.querySelector(".nlc-shell");
+        const codeArea = () => {
+          const p = panel();
+          if (!p) return null;
+          return p.querySelector("textarea[aria-label='Code editor']") || p.querySelector(".nlc-editor textarea") || p.querySelector("textarea");
+        };
+        const findButton = (names) => {
+          const p = panel();
+          if (!p) return null;
+          const buttons = [...p.querySelectorAll("button, [role='button']")];
+          const byAct = buttons.find((b) => {
+            const act = String(b.dataset.act || b.dataset.nlcAct || "").toLowerCase();
+            return names.includes(act);
+          });
+          if (byAct) return byAct;
+          return buttons.find((b) => {
+            const hay = ((b.textContent || "") + " " + (b.getAttribute("aria-label") || "") + " " + (b.dataset.act || "")).toLowerCase();
+            return names.some((n) => hay.includes(n));
+          });
+        };
+        const setCode = (ta, code) => {
+          ta.value = code;
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+          ta.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+
+        (async () => {
+          window.__HARNESS_STEP__ = "start";
+          await waitFor(() => window.NAB_LIVE_EDITOR && window.NAB_LIVE, 5000);
+          window.__HARNESS_STEP__ = "exported";
+          ok(!!window.NAB_LIVE_EDITOR, "NAB_LIVE_EDITOR is exported");
+          ok(!!window.NAB_LIVE, "NAB_LIVE is exported");
+          await waitFor(() => !!document.querySelector("#nlcFab, .nlc-fab, [data-nlc-fab]"), 3000);
+          ok(!!document.querySelector("#nlcFab, .nlc-fab, [data-nlc-fab]"), "floating button exists");
+
+          window.NAB_LIVE_EDITOR.open();
+          await waitFor(() => !!panel(), 3000);
+          window.__HARNESS_STEP__ = "panel";
+          ok(!!panel(), "panel opens");
+          if (!panel()) return finish();
+
+          const ta = await (async () => {
+            const found = await waitFor(() => !!codeArea(), 2000);
+            return found ? codeArea() : null;
+          })();
+          window.__HARNESS_STEP__ = "ta";
+          ok(!!ta, "editor textarea exists");
+
+          await waitFor(() => window.NAB_LIVE_EDITOR.state.status === "online", 3000);
+          await waitFor(() => window.NAB_LIVE_EDITOR.state.activePath === "welcome.js", 3000);
+          window.__HARNESS_STEP__ = "connected";
+          ok(window.NAB_LIVE_EDITOR.state.status === "online", "bridge connects");
+          ok(window.NAB_LIVE_EDITOR.state.activePath === "welcome.js", "welcome.js is opened");
+
+          if (ta) {
+            const before = ta.value;
+            setCode(ta, 'window.__harnessRun = (window.__harnessRun || 0) + 1;\nconsole.log("HARNESS_LOG");\n');
+            window.__HARNESS_STEP__ = "set-code";
+            await sleep(80);
+            window.__HARNESS_STEP__ = "after-sleep";
+            const save = findButton(["save"]);
+            window.__HARNESS_STEP__ = "found-save:" + !!save;
+            ok(!!save, "Save button exists");
+            if (save) save.click();
+            await waitFor(() => window.__NAB_SAVES__.some((s) => s.path === "welcome.js" && s.content.includes("__harnessRun")), 2500);
+            ok(window.__NAB_SAVES__.some((s) => s.content.includes("__harnessRun")), "Save writes to the bridge");
+
+            const run = findButton(["run", "play"]);
+            ok(!!run, "Run button exists");
+            const runBefore = window.__harnessRun || 0;
+            if (run) run.click();
+            await waitFor(() => (window.__harnessRun || 0) > runBefore, 2500);
+            ok((window.__harnessRun || 0) > runBefore, "Run executes the file");
+            ok(window.NAB_LIVE_EDITOR.state.consoleEntries.some((e) => e.text.includes("HARNESS_LOG")), "console captures page logs");
+            ok(window.NAB_LIVE_EDITOR.state.dirty === false, "save clears the dirty flag");
+          }
+
+          // Runtime cleanup test, independent of the buttons.
+          await window.NAB_LIVE.runFile({
+            path: "cleanup.js",
+            mode: "soft",
+            code: 'window.__cleanupNode = document.createElement("div"); window.__cleanupNode.id = "nlc-cleanup-test"; document.body.append(window.__cleanupNode); window.__cleanupTicks = 0; window.__cleanupTimer = setInterval(() => { window.__cleanupTicks += 1; }, 10);',
+          });
+          await sleep(60);
+          ok(!!document.getElementById("nlc-cleanup-test"), "soft run mounts its node");
+          const ticks = window.__cleanupTicks || 0;
+          await window.NAB_LIVE.runFile({ path: "cleanup.js", mode: "soft", code: "window.__cleanupSecond = 1;" });
+          await sleep(80);
+          ok(!document.getElementById("nlc-cleanup-test"), "soft run removes tracked nodes");
+          ok((window.__cleanupTicks || 0) === ticks, "soft run clears tracked intervals");
+
+          // Runtime error mapping.
+          await window.NAB_LIVE.runFile({ path: "boom.js", mode: "soft", code: 'throw new Error("BOOM_TEST");\n' });
+          await waitFor(() => window.NAB_LIVE_EDITOR.state.lastError && /BOOM_TEST/.test(window.NAB_LIVE_EDITOR.state.lastError.message), 2000);
+          ok(!!window.NAB_LIVE_EDITOR.state.lastError && /BOOM_TEST/.test(window.NAB_LIVE_EDITOR.state.lastError.message), "runtime errors are captured");
+          ok(window.NAB_LIVE_EDITOR.state.lastError && window.NAB_LIVE_EDITOR.state.lastError.line === 1, "runtime error line is corrected", window.NAB_LIVE_EDITOR.state.lastError && JSON.stringify(window.NAB_LIVE_EDITOR.state.lastError));
+
+          // Agent file event + run event.
+          const es = FakeEventSource.all[0];
+          if (es) {
+            window.NAB_LIVE_EDITOR.state.dirty = false;
+            es.emit("file", { path: "welcome.js", content: "window.__externalFile = 1;\n", origin: "mcp" });
+            await sleep(120);
+            ok(ta ? ta.value.includes("__externalFile") : true, "external file changes reach the editor");
+            es.emit("run", { path: "welcome.js", mode: "soft", code: "window.__agentRun = 1;\n", mtime: Date.now() });
+            await waitFor(() => window.__agentRun === 1, 2500);
+            ok(window.__agentRun === 1, "agent run events execute");
+          }
+
+          window.NAB_LIVE_EDITOR.close();
+          await sleep(80);
+          const p = panel();
+          ok(!p || p.offsetParent === null || p.getBoundingClientRect().width === 0 || !p.classList.contains("open"), "panel closes");
+
+          finish();
+        })().catch((e) => {
+          failures.push("harness crashed");
+          write("FAIL harness crashed: " + (e && e.stack ? e.stack : e));
+          finish();
+        });
+
+        function finish() {
+          window.__HARNESS_RESULTS__ = { passed, failures };
+          const summary = failures.length ? "FAIL (" + failures.length + ") " + failures.join(" | ") : "ALL TESTS PASSED (" + passed + ")";
+          write("\n" + summary);
+          document.title = failures.length ? "HARNESS FAIL" : "ALL TESTS PASSED";
+        }
+      })();
+    </script>
+  </body>
+</html>

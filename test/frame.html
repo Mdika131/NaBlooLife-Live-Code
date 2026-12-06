@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Live Code mobile frame</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; background: #05070a; color: #e8eaed; }
+      body { font: 14px/1.45 system-ui, sans-serif; }
+      .phone { width: 100%; height: 100vh; background: #fff; color: #222; overflow: hidden; position: relative; }
+      .topbar { height: 54px; background: #ee3d23; color: #fff; display: flex; align-items: center; padding: 0 16px; font-weight: 800; letter-spacing: .04em; }
+      .s-list { padding: 12px; }
+      .row { border: 1px solid #e4e7ec; border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <div class="phone">
+      <div class="topbar">NABLOOLIFE</div>
+      <div class="s-list" id="sList"><div class="row"><b>Mobile frame</b><br />390 × 844</div></div>
+    </div>
+    <script>
+      window.state = { money: 1 };
+      window.say = () => {};
+      window.notice = () => {};
+      window.play = () => {};
+      window.blSaveLife = () => Promise.resolve(true);
+      window.FL_MODS_USER = { list: () => [], add: () => "x", inject: () => {}, remove: () => {}, setOn: () => {} };
+      window.__NAB_FILES__ = new Map([
+        ["welcome.js", { content: 'window.__mobile = 1;\nconsole.log("mobile welcome");\n', mtime: Date.now() }],
+      ]);
+      window.fetch = async (input, init = {}) => {
+        const raw = typeof input === "string" ? input : (input && (input.href || input.url)) || String(input);
+        const url = new URL(raw, location.href);
+        const p = url.pathname;
+        const method = (init.method || "GET").toUpperCase();
+        const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
+        const files = () => [...window.__NAB_FILES__].map(([path, f]) => ({ path, size: f.content.length, mtime: f.mtime }));
+        if (p === "/api/hello") return json({ ok: true, version: "0.1.0", workspace: "C:\\\\fake", gameRoot: "C:\\\\fake", allowEval: false, clients: 1, files: files() });
+        if (p === "/api/files") return json({ ok: true, files: files() });
+        if (p === "/api/file" && method === "GET") {
+          const path = url.searchParams.get("path");
+          const f = window.__NAB_FILES__.get(path);
+          return f ? json({ ok: true, path, content: f.content, mtime: f.mtime }) : json({ ok: false, error: { message: "not found" } }, 404);
+        }
+        if (p === "/api/validate") return json({ ok: true, error: null, warnings: [], size: 1 });
+        if (p === "/api/log" || p === "/api/editor" || p === "/api/reply") return json({ ok: true });
+        return json({ ok: true });
+      };
+      class FakeES {
+        constructor() { this.listeners = new Map(); setTimeout(() => this.emit("hello", { clientId: "m1", allowEval: false, files: [...window.__NAB_FILES__].map(([path, f]) => ({ path, size: f.content.length, mtime: f.mtime })) }), 20); }
+        addEventListener(n, fn) { if (!this.listeners.has(n)) this.listeners.set(n, []); this.listeners.get(n).push(fn); }
+        close() {}
+        emit(n, d) { for (const fn of this.listeners.get(n) || []) fn({ data: JSON.stringify(d) }); }
+      }
+      window.EventSource = FakeES;
+      window.__NAB_LIVE_BRIDGE__ = { url: "http://harness", token: "test-token", workspace: "C:\\\\fake", allowEval: false, version: "0.1.0" };
+      try {
+        localStorage.removeItem("nab-live-config");
+        localStorage.removeItem("nab-live-console-height");
+        sessionStorage.removeItem("nab-live-session");
+      } catch {}
+    </script>
+    <script src="../dist/live-code.js"></script>
+    <script>
+      setTimeout(() => window.NAB_LIVE_EDITOR && window.NAB_LIVE_EDITOR.open(), 900);
+    </script>
+  </body>
+</html>

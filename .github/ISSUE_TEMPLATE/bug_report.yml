@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in Live Code is broken or behaves unexpectedly.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please do not paste tokens, save files, or private game data.
+  - type: input
+    id: version
+    attributes:
+      label: Live Code version
+      description: The release tag or the `VERSION` in the panel status bar.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How are you running it?
+      options:
+        - Bridge-served game (npm run dev)
+        - Normal game + Custom Mod Sources
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 131 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you click or run, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console or Problems output
+      description: Remove tokens and personal data first.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I removed tokens, save data, and personal information from this report.
+          required: true

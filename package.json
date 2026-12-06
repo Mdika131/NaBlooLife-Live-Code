@@ -1,0 +1,34 @@
+{
+  "name": "nabloolife-live-code",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Real-time in-game code editor and local MCP bridge for NaBlooLife Overhaul mods",
+  "keywords": [
+    "nabloolife",
+    "modding",
+    "live-reload",
+    "code-editor",
+    "mcp"
+  ],
+  "homepage": "https://github.com/Mdika131/NaBlooLife-Live-Code#readme",
+  "bugs": {
+    "url": "https://github.com/Mdika131/NaBlooLife-Live-Code/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Mdika131/NaBlooLife-Live-Code.git"
+  },
+  "author": "Mdika131",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node server/main.mjs",
+    "dev": "node server/main.mjs --open",
+    "test": "node scripts/build.mjs && node test/unit.mjs && node test/server.mjs",
+    "test:harness": "node test/serve-harness.mjs"
+  }
+}

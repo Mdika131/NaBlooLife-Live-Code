@@ -20,9 +20,9 @@ if (!files.length) {
 }
 
 const banner =
-  "/* Live Code v0.1.0 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.\n" +
+  "/* Live Code v0.1.1 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.\n" +
   " * Standalone add-on. It does not edit the game.\n" +
-  " * MIT licensed. NaBlooLife belongs to its respective authors. */\n";
+  " * GNU GPL v3.0 licensed. NaBlooLife belongs to its respective authors. */\n";
 
 const body = files
   .map((f) => {

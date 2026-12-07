@@ -156,7 +156,7 @@ const live = mod.NAB_LIVE;
 
 ok(!!editor, "NAB_LIVE_EDITOR is exported");
 ok(!!live, "NAB_LIVE runtime is exported");
-eq(editor.version, "0.1.0", "version matches");
+eq(editor.version, "0.1.1", "version matches");
 eq(typeof editor.open, "function", "editor.open is callable");
 eq(typeof live.runFile, "function", "NAB_LIVE.runFile is callable");
 eq(typeof live.onCleanup, "function", "NAB_LIVE.onCleanup is callable");

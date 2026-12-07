@@ -26,7 +26,7 @@ and injects two script tags into `game.html` in memory only.
 - localStorage config key: `nab-live-config`
 - sessionStorage key: `nab-live-session`
 - Default port: `8787`
-- Version: `0.1.0`
+- Version: `0.1.1`
 
 ## Repository layout
 
@@ -80,7 +80,7 @@ may use a fixture path.
 On start, print:
 
 ```
-Live Code bridge 0.1.0
+Live Code bridge 0.1.1
 Game:      <absolute path>
 Workspace: <absolute path>
 Editor:    http://127.0.0.1:8787/game.html
@@ -131,7 +131,7 @@ Static:
 - `/` redirects to `/game.html`.
 - `/game.html` streams the game file and injects before `</body>`:
   ```html
-  <script>window.__NAB_LIVE_BRIDGE__={url:"http://127.0.0.1:8787",token:"...",workspace:"...",allowEval:false,version:"0.1.0"};</script>
+  <script>window.__NAB_LIVE_BRIDGE__={url:"http://127.0.0.1:8787",token:"...",workspace:"...",allowEval:false,version:"0.1.1"};</script>
   <script src="/live-code.js"></script>
   ```
   Escape `<` in the JSON to `\u003c`.
@@ -205,7 +205,7 @@ when the file has a syntax error (the save still succeeds; return `reloadError`)
 Transport: Streamable HTTP, JSON-RPC 2.0 over POST. Plain JSON responses are enough.
 Protocol: `2025-03-26` (also accept `2024-11-05`). On `initialize`, return
 `protocolVersion`, `capabilities:{tools:{},resources:{}}`, `serverInfo:{name:"live-code",
-version:"0.1.0"}`, an `instructions` string, and an `Mcp-Session-Id` response header.
+version:"0.1.1"}`, an `instructions` string, and an `Mcp-Session-Id` response header.
 `notifications/initialized` returns `202`. `ping` returns `{}`. `tools/list` returns the
 tools below. `tools/call` returns `{content:[{type:"text",text}], isError}`.
 `resources/list` and `resources/read` return the two docs resources. Handle JSON-RPC

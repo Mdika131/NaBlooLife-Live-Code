@@ -1,14 +1,14 @@
 /* ============================================================================
  * Live Code — real-time editor for NaBlooLife Overhaul mods.
  * A standalone add-on. It does not edit the game or add a Main Menu row.
- * MIT licensed (this add-on only). NaBlooLife belongs to its authors.
+ * GNU GPL v3.0 licensed (this add-on only). NaBlooLife belongs to its authors.
  * ==========================================================================*/
 (() => {
   "use strict";
 
   if (window.NAB_LIVE_EDITOR) return;
 
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
   const NAME = "Live Code";
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";

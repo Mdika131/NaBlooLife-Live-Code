@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.1.1 — 2026-12-07
+
+Bugfix release.
+
+- **Security:** `/game.html` no longer exposes the bridge token to other origins.
+  It is served only to same-origin requests, rejects foreign `Origin`/`Host` headers
+  (DNS rebinding), and is not CORS-readable. Dotfiles such as `.git/config` are no
+  longer served from the game root. Starting with a wildcard `--host` prints a warning.
+- **Soft reload:** a second run of a mod with top-level `let`/`const`/`class` no longer
+  fails silently while reporting success. The browser's compile refusal is detected and
+  the file is re-run after one clean page reload.
+- **Reconnect:** the editor now reconnects after the bridge restarts instead of staying
+  stuck on "Reconnecting…".
+- **Editor:** console history survives a soft re-run, Esc closes the panel from the
+  editor, drafts survive a hard reload, and an explicit Hard Run re-runs after reload
+  even when Auto-run is off.
+- **Housekeeping:** license references aligned to GNU GPL v3.0, MCP session cleanup,
+  offline dirty state, accurate byte counts, and regression tests.
+
 ## 0.1.0 — 2026-12-06
 
 First release.

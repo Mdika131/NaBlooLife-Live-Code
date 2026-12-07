@@ -1,6 +1,6 @@
 {
   "name": "nabloolife-live-code",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Real-time in-game code editor and local MCP bridge for NaBlooLife Overhaul mods",
   "keywords": [
@@ -19,7 +19,7 @@
     "url": "git+https://github.com/Mdika131/NaBlooLife-Live-Code.git"
   },
   "author": "Mdika131",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "type": "module",
   "engines": {
     "node": ">=20"

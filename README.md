@@ -67,7 +67,7 @@ That is the whole loop.
 
 ### Button and panel placement
 
-The `</>` button can be hidden from **Settings → Mod Workshop → Mods → Live Code button**.
+The `</>` button can be hidden from **Main Menu → Live Code button**.
 The setting persists in the browser and hides the button immediately; the keyboard
 shortcut is disabled too. Turn it back on from the same row.
 
@@ -146,8 +146,15 @@ Hard selected.
 
 ## Let an AI agent help
 
-The bridge includes a local MCP server. AI Mod Maker+ and other MCP clients can read,
-write, run and debug the same files while the panel is open.
+**On any device (no bridge):** install both Live Code and AI Mod Maker+ as Custom Mod
+Sources. AI Mod Maker+ detects Live Code in the same page and gets `live_code_*` tools for
+status, file list, read, write, run and console. They use the same on-device files as the
+editor, so a phone, browser tab or installed app can do the whole loop without a PC.
+Write and run tools still show an approval prompt.
+
+**With the bridge:** the bridge also includes a local MCP server for AI Mod Maker+ and
+other MCP clients. They can read, write, run and debug the same files while the panel is
+open.
 
 1. Start the bridge.
 2. In **AI Mod Maker+ → Settings → Tools → Add MCP server**:

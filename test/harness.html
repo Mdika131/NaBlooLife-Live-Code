@@ -350,12 +350,23 @@
           ok(localStorage.getItem("nab-live-local:harness-local.js") === "window.__localHarness = 1;\n", "on-device save writes to localStorage");
           ok(window.__localHarness === 1, "on-device file runs after save");
 
-          // Mod Workshop row controls the floating button.
+          // Stable in-page API for AI Mod Maker+ and other same-page mods.
+          const inPage = window.NAB_LIVE_EDITOR.inPage;
+          ok(!!inPage && typeof inPage.writeFile === "function", "in-page API is available");
+          const inPageStatus = inPage.status();
+          ok(inPageStatus.available === true && inPageStatus.mode === "local", "in-page status reports on-device mode");
+          await inPage.writeFile("harness/api.js", "window.__inPageApi = 1;\n");
+          ok((await inPage.readFile("harness/api.js")).content.includes("__inPageApi"), "in-page API reads files written by it");
+          ok((await inPage.listFiles()).some((f) => f.path === "harness/api.js"), "in-page API lists files");
+          const inPageRun = await inPage.runFile("harness/api.js");
+          ok(inPageRun.ok === true && window.__inPageApi === 1, "in-page API runs files");
+
+          // Main Menu row controls the floating button.
           const sTitle = document.getElementById("sTitle");
-          if (sTitle) sTitle.textContent = "MOD WORKSHOP";
+          if (sTitle) sTitle.textContent = "MAIN MENU";
           await sleep(80);
-          const fabToggle = document.querySelector("[data-nlc-fab-toggle]");
-          ok(!!fabToggle, "Mod Workshop gets a Live Code button row");
+          const fabToggle = document.querySelector("[data-nlc-main-toggle]");
+          ok(!!fabToggle, "Main Menu gets a Live Code button row");
           if (fabToggle) {
             ok(!!fabToggle.querySelector(".ck"), "toggle row uses the game checkbox style");
             fabToggle.click();

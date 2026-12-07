@@ -1,11 +1,22 @@
 # Changelog
 
+## 0.1.4 — 2026-12-07
+
+In-page agent tools and Main Menu placement.
+
+- **AI Mod Maker+ can use Live Code on any device.** A stable `NAB_LIVE_EDITOR.inPage`
+  API exposes status, file list, read, write, run and console without a bridge or token.
+  AI Mod Maker+ registers matching tools that work in on-device mode on phones, browsers
+  and installed apps.
+- **Moved the `</>` toggle to the Main Menu.** The Live Code button row now sits under
+  **Configure** next to **Settings**, instead of inside Mod Workshop.
+
 ## 0.1.3 — 2026-12-07
 
 Editor window controls.
 
 - **Live Code button toggle.** A new **Live Code button** row in the game’s
-  **Settings → Mod Workshop → Mods** section turns the `</>` button on or off. The choice
+  **Main Menu → Configure** section turns the `</>` button on or off. The choice
   persists in this browser, hides the button immediately, and closes an open panel.
 - **Draggable and resizable panel.** On desktop, drag the panel by its header and resize
   it from the bottom-right corner. The size and position are clamped to the screen and

@@ -264,7 +264,7 @@
     if (persist) nlcLsSet(LS_FAB_ENABLED, S.fabEnabled ? "1" : "0");
     if (UI.fab) UI.fab.hidden = !S.fabEnabled;
     if (!S.fabEnabled && S.panelOpen) closePanel();
-    updateModWorkshopRow();
+    updateMainMenuRow();
     return S.fabEnabled;
   }
 
@@ -277,39 +277,39 @@
       : "menu/Checkbox" + (on ? "Checked" : "Unchecked") + (dark ? "-dm" : "") + ".png";
   }
 
-  function nlcModWorkshopRowHtml(on) {
+  function nlcMainMenuRowHtml(on) {
     return (
       '<img src="ui/gear.png" alt="">' +
-      '<div class="t"><b>Live Code button</b><span>Show or hide the &lt;/&gt; editor button. Takes effect immediately.</span></div>' +
+      '<div class="t"><b>Live Code button</b><span>Show or hide the &lt;/&gt; editor button</span></div>' +
       '<img class="ck" src="' +
       nlcCheckboxSrc(on) +
       '" alt="">'
     );
   }
 
-  function updateModWorkshopRow() {
-    const row = document.querySelector("[data-nlc-fab-toggle]");
+  function updateMainMenuRow() {
+    const row = document.querySelector("[data-nlc-main-toggle]");
     if (!row) return;
     row.setAttribute("aria-checked", S.fabEnabled ? "true" : "false");
     const ck = row.querySelector(".ck");
     if (ck) ck.src = nlcCheckboxSrc(S.fabEnabled);
   }
 
-  function watchModWorkshop() {
+  function watchMainMenu() {
     const title = document.getElementById("sTitle");
     const list = document.getElementById("sList");
     if (!title || !list) return;
     const tryInject = () => {
-      if (title.textContent.toUpperCase().indexOf("MOD WORKSHOP") < 0) return;
-      let row = list.querySelector("[data-nlc-fab-toggle]");
+      if (title.textContent.toUpperCase().indexOf("MAIN MENU") < 0) return;
+      let row = list.querySelector("[data-nlc-main-toggle]");
       if (!row) {
         row = nlcEl("div", {
-          class: "row",
-          "data-nlc-fab-toggle": "1",
+          class: "row mm",
+          "data-nlc-main-toggle": "1",
           tabindex: "0",
           role: "checkbox",
           "aria-label": "Live Code button",
-          html: nlcModWorkshopRowHtml(S.fabEnabled),
+          html: nlcMainMenuRowHtml(S.fabEnabled),
         });
         const toggle = () => {
           try {
@@ -324,11 +324,11 @@
             toggle();
           }
         });
-        const anchor = list.querySelector('[data-mod="modLoader"]');
+        const anchor = list.querySelector('[data-mm="settings"]');
         if (anchor && anchor.nextSibling) list.insertBefore(row, anchor.nextSibling);
         else list.append(row);
       }
-      updateModWorkshopRow();
+      updateMainMenuRow();
     };
     tryInject();
     if (typeof MutationObserver === "undefined") return;
@@ -1411,7 +1411,7 @@
     buildFab();
     nlcSetFabEnabled(S.fabEnabled, false);
     buildPanel();
-    watchModWorkshop();
+    watchMainMenu();
     document.addEventListener("keydown", onGlobalKey, true);
     document.addEventListener("click", (e) => {
       if (!S.moreOpen) return;

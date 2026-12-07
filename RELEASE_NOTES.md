@@ -1,13 +1,21 @@
-# Live Code 0.1.3
+# Live Code 0.1.4
 
-A code editor and debugger for NaBlooLife Overhaul mods — now with a button you can hide
-and a panel you can move.
+A code editor and debugger for NaBlooLife Overhaul mods — now directly usable by AI Mod
+Maker+ on any device, with no bridge.
 
 ## New in this release
 
-- **Control the `</>` button.** Go to **Settings → Mod Workshop → Mods** and switch
-  **Live Code button** off to hide it. Switch it back on whenever you need the editor.
-  The choice is remembered in this browser.
+- **In-page tools for AI Mod Maker+.** Live Code exposes a stable `inPage` API for file
+  status, list, read, write, run and console. AI Mod Maker+ turns those into model tools,
+  so an agent can build and run mods in a phone browser or installed app with no Node
+  bridge, token or network request. Write and run tools still ask for approval.
+- **The `</>` toggle is in the Main Menu.** Find **Live Code button** under **Configure**
+  next to **Settings**. It was previously inside Mod Workshop.
+
+## Also in 0.1.3
+
+- **Control the `</>` button.** Switch **Live Code button** off to hide it. Switch it back
+  on whenever you need the editor. The choice is remembered in this browser.
 - **Move and resize the editor.** On desktop, drag the panel by its header or resize it
   from the bottom-right grip. Geometry stays on screen and is remembered after a reload.
   Phones keep the full-screen layout.

@@ -8,7 +8,7 @@
 
   if (window.NAB_LIVE_EDITOR) return;
 
-  const VERSION = "0.1.3";
+  const VERSION = "0.1.4";
   const NAME = "Live Code";
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";

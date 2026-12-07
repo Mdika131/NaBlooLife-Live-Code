@@ -1,6 +1,6 @@
 {
   "name": "nabloolife-live-code",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Real-time in-game code editor and local MCP bridge for NaBlooLife Overhaul mods",
   "keywords": [

@@ -162,7 +162,7 @@ first when the game supports it.
 | Keys | Action |
 |---|---|
 | `Ctrl/Cmd + S` | Save and run |
-| `Ctrl/Cmd + Enter` | Run without saving |
+| `Ctrl/Cmd + Enter` | Run (saves first if the file has unsaved edits) |
 | `Ctrl/Cmd + F` | Find in the file |
 | `Ctrl/Cmd + P` | Quick open a file |
 | `Ctrl/Cmd + Shift + L` | Open or close Live Code |

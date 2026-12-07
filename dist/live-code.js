@@ -17,6 +17,7 @@
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";
   const SS_SESSION = "nab-live-session";
+  const SS_FORCE_RUN = "nab-live-force-run";
   const MAX_FILE_BYTES = 2 * 1024 * 1024;
   const MAX_HIGHLIGHT_BYTES = 200 * 1024;
   const MAX_CONSOLE = 600;
@@ -47,7 +48,6 @@
     drawerOpen: false,
     settingsOpen: false,
     connectOpen: false,
-    busy: false,
     lastError: null,
     problems: [],
     consoleEntries: [],
@@ -58,15 +58,13 @@
     installed: [],
     runningPath: "",
     runningRevision: 0,
-    lastSavedAt: 0,
     lastEventAt: 0,
     reconnectAttempts: 0,
+    connectInFlight: false,
     unreadErrors: 0,
-    fab: null,
     panel: null,
     editor: null,
     console: null,
-    evalEnabled: false,
     shortcutsOpen: false,
     historyOpen: false,
     history: [],
@@ -102,6 +100,9 @@
 
   const nlcEl = (tag, props, children) => {
     const el = document.createElement(tag);
+    // Nodes built by the editor must never be disposed as part of a live mod
+    // scope. Mark them at creation, while they are still detached from the panel.
+    el.__nlcOwned = true;
     if (props) {
       for (const [k, v] of Object.entries(props)) {
         if (v == null || v === false) continue;
@@ -116,7 +117,13 @@
     }
     for (const child of [].concat(children || [])) {
       if (child == null || child === false) continue;
-      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+      if (child.nodeType) {
+        el.append(child);
+      } else {
+        const text = document.createTextNode(String(child));
+        text.__nlcOwned = true;
+        el.append(text);
+      }
     }
     return el;
   };
@@ -141,6 +148,15 @@
     if (n === null || n === undefined || n === "") return fallback == null ? 0 : fallback;
     const v = Number(n);
     return Number.isFinite(v) ? v : fallback == null ? 0 : fallback;
+  };
+
+  const nlcByteLength = (s) => {
+    const text = String(s == null ? "" : s);
+    try {
+      return new TextEncoder().encode(text).length;
+    } catch {
+      return text.length;
+    }
   };
 
   const nlcFmtBytes = (n) => {
@@ -427,44 +443,53 @@
 
   async function connect(opts) {
     const o = opts || {};
-    if (S.status === "connecting") return false;
-    S.bridgeUrl = String(S.bridgeUrl || DEFAULT_BRIDGE).trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//i.test(S.bridgeUrl)) {
-      S.status = "error";
-      S.statusText = "Bridge URL must start with http:// or https://";
-      if (typeof refreshUi === "function") refreshUi();
-      nlcToast(S.statusText, "error");
-      return false;
-    }
-    S.manualClose = false;
-    S.status = "connecting";
-    S.statusText = "Connecting…";
-    S.lastError = null;
-    if (typeof refreshUi === "function") refreshUi();
+    // S.status is also a UI state ("Reconnecting…"). Using it as an in-flight
+    // guard made every scheduled retry cancel itself. Track the call instead.
+    if (S.connectInFlight) return false;
+    S.connectInFlight = true;
     try {
-      const hello = await api("/api/hello", { timeout: 8000 });
-      S.workspace = hello.workspace || "";
-      S.gameRoot = hello.gameRoot || "";
-      S.allowEval = !!hello.allowEval;
-      S.clients = nlcNum(hello.clients, 0);
-      if (Array.isArray(hello.files)) S.files = hello.files;
-      S.status = "online";
-      S.statusText = "Connected";
-      S.reconnectAttempts = 0;
-      S.lastEventAt = Date.now();
-      if (o.persist !== false) saveConfig();
-      openEvents();
-      await ensureActiveFile();
-      if (S.console) S.console.setEvalEnabled(!!S.allowEval);
+      S.bridgeUrl = String(S.bridgeUrl || DEFAULT_BRIDGE).trim().replace(/\/+$/, "");
+      if (!/^https?:\/\//i.test(S.bridgeUrl)) {
+        S.status = "error";
+        S.statusText = "Bridge URL must start with http:// or https://";
+        if (typeof refreshUi === "function") refreshUi();
+        nlcToast(S.statusText, "error");
+        return false;
+      }
+      S.manualClose = false;
+      S.status = "connecting";
+      S.statusText = "Connecting…";
+      S.lastError = null;
       if (typeof refreshUi === "function") refreshUi();
-      return true;
-    } catch (e) {
-      S.status = "error";
-      S.statusText = String((e && e.message) || e).slice(0, 90);
-      if (typeof refreshUi === "function") refreshUi();
-      nlcToast("Bridge: " + S.statusText, "error");
-      scheduleReconnect();
-      return false;
+      try {
+        const hello = await api("/api/hello", { timeout: 8000 });
+        if (S.manualClose) return false;
+        S.workspace = hello.workspace || "";
+        S.gameRoot = hello.gameRoot || "";
+        S.allowEval = !!hello.allowEval;
+        S.clients = nlcNum(hello.clients, 0);
+        if (Array.isArray(hello.files)) S.files = hello.files;
+        S.status = "online";
+        S.statusText = "Connected";
+        S.reconnectAttempts = 0;
+        S.lastEventAt = Date.now();
+        if (o.persist !== false) saveConfig();
+        openEvents();
+        await ensureActiveFile();
+        if (S.console) S.console.setEvalEnabled(!!S.allowEval);
+        if (typeof refreshUi === "function") refreshUi();
+        return true;
+      } catch (e) {
+        if (S.manualClose) return false;
+        S.status = "error";
+        S.statusText = String((e && e.message) || e).slice(0, 90);
+        if (typeof refreshUi === "function") refreshUi();
+        nlcToast("Bridge: " + S.statusText, "error");
+        scheduleReconnect();
+        return false;
+      }
+    } finally {
+      S.connectInFlight = false;
     }
   }
 
@@ -597,9 +622,12 @@
       }
       if (S.activePath && files.some((f) => f.path === S.activePath)) return true;
       const saved = nlcSafeJson(nlcSsGet(SS_SESSION), {}) || {};
+      const forced = nlcSsGet(SS_FORCE_RUN);
+      if (saved.draftPath && typeof saved.draft === "string") S.drafts.set(saved.draftPath, saved.draft);
       const wanted = saved.activePath && files.some((f) => f.path === saved.activePath) ? saved.activePath : files[0].path;
       await openFile(wanted, { force: false, restore: true });
-      if (saved.wasRunning && S.autoRun) {
+      if (forced === wanted) nlcSsSet(SS_FORCE_RUN, "");
+      if (saved.wasRunning && (S.autoRun || forced === wanted)) {
         setTimeout(() => {
           // Restoring after a reload is always a soft run; using the saved
           // "hard" preference here would reload the page again forever.
@@ -642,10 +670,9 @@
       return false;
     }
     if (!fromDisk) {
-      saved = S.drafts.get(rel);
-      if (saved == null) {
-        saved = "";
-      }
+      // Offline there is no disk content to compare against. A cached draft is
+      // unsaved by definition; treating it as "saved" hid the dirty state.
+      saved = "";
     }
     const draft = o.force ? null : S.drafts.get(rel);
     if (o.force) S.drafts.delete(rel);
@@ -970,12 +997,17 @@
 
   function updateSession(wasRunning) {
     if (!S.activePath) return;
+    // Keep unsaved edits across a hard reload. The in-memory draft map dies
+    // with the page, so the buffer has to travel in sessionStorage.
+    const dirty = !!(S.dirty && S.activeCode !== S.savedCode);
     nlcSsSet(
       SS_SESSION,
       JSON.stringify({
         activePath: S.activePath,
         wasRunning: wasRunning == null ? !!S.runningPath : !!wasRunning,
         autoRun: S.autoRun,
+        draftPath: dirty ? S.activePath : "",
+        draft: dirty ? S.activeCode : "",
         ts: Date.now(),
       }),
     );
@@ -1780,6 +1812,8 @@
       entries.push(entry);
       if (entries.length > 600) entries.splice(0, entries.length - 600);
       if (tab === "console" && matches(entry)) {
+        const placeholder = list.querySelector(".nlc-empty");
+        if (placeholder) placeholder.remove();
         const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
         list.append(renderEntry(entry));
         while (list.children.length > 600) list.firstElementChild.remove();
@@ -1955,6 +1989,7 @@
       scripts: [],
       disposed: false,
       active: false,
+      started: false,
       lineOffset: 0,
     };
   }
@@ -1983,11 +2018,20 @@
     return true;
   }
 
+  function isEditorUi(node) {
+    // The editor logs, toasts and error marks while a live scope is active.
+    // Disposing the scope must not tear down the editor's own DOM.
+    const panel = document.getElementById("nlcPanel");
+    const fab = document.getElementById("nlcFab");
+    return !!(panel && panel.contains(node)) || !!(fab && fab.contains(node));
+  }
+
   function trackNode(scope, node) {
     if (!scope || !node) return;
     const type = node.nodeType;
     if (type !== 1 && type !== 3 && type !== 11) return;
     if (node === document.body || node === document.documentElement) return;
+    if (node.__nlcOwned || isEditorUi(node)) return;
     scope.nodes.add(node);
   }
 
@@ -2177,7 +2221,7 @@
         const fragChildren = frags.map((f) => Array.from(f.childNodes));
         const result = original.apply(this, args);
         const scope = ACTIVE_SCOPE;
-        if (scope && !scope.disposed) {
+        if (scope && !scope.disposed && !isEditorUi(this)) {
           for (const node of pick(this, args)) {
             if (node && node.nodeType === 11) {
               const idx = frags.indexOf(node);
@@ -2208,7 +2252,7 @@
             enumerable: html.enumerable,
             get: html.get,
             set(value) {
-              const scope = ACTIVE_SCOPE;
+              const scope = ACTIVE_SCOPE && !isEditorUi(this) ? ACTIVE_SCOPE : null;
               const before = scope ? childSnapshot(this) : null;
               html.set.call(this, value);
               if (scope) trackNewChildren(scope, this, before);
@@ -2219,7 +2263,7 @@
       const insertAdjacent = elProto.insertAdjacentHTML;
       if (typeof insertAdjacent === "function") {
         elProto.insertAdjacentHTML = function (position, markup) {
-          const scope = ACTIVE_SCOPE;
+          const scope = ACTIVE_SCOPE && !isEditorUi(this) ? ACTIVE_SCOPE : null;
           const pos = String(position || "").toLowerCase();
           const parent = pos === "beforebegin" || pos === "afterend" ? this.parentNode : this;
           const before = scope && parent ? childSnapshot(parent) : null;
@@ -2232,7 +2276,7 @@
       if (typeof insertElement === "function") {
         elProto.insertAdjacentElement = function (position, element) {
           const result = insertElement.call(this, position, element);
-          if (ACTIVE_SCOPE) trackNode(ACTIVE_SCOPE, element);
+          if (ACTIVE_SCOPE && !isEditorUi(this)) trackNode(ACTIVE_SCOPE, element);
           return result;
         };
       }
@@ -2306,7 +2350,12 @@
     if (live && scope && scope.lineOffset && (/live:\/\//.test(filename) || /live:\/\//.test(stack))) {
       line = Math.max(1, line - scope.lineOffset);
     }
-    const message = String((e && e.message) || e || "Unknown error");
+    // Chrome wraps a script compile error thrown during append() in a DOM
+    // message. Show the useful part, not the DOM call that happened to trigger it.
+    const message = String((e && e.message) || e || "Unknown error").replace(
+      /^Failed to execute 'append' on 'Element':\s*/i,
+      "",
+    );
     const entry = {
       ts: Date.now(),
       level: "error",
@@ -2448,6 +2497,20 @@
     scope.scripts.push(first, end);
     const parent = document.head || document.documentElement;
     parent.append(first, end);
+    // A classic script shares the global lexical environment with every earlier
+    // run. If top-level let/const/class names are still bound, the browser
+    // refuses to compile this script and __begin never executes. Report that
+    // instead of pretending the new version is running.
+    if (!scope.started) {
+      const message = "The browser refused to compile " + rel + " in the shared page scope (top-level let/const/class from an earlier run).";
+      disposeScope(scope);
+      if (CURRENT_SCOPE === scope) CURRENT_SCOPE = null;
+      if (PENDING_SCOPE === scope) PENDING_SCOPE = null;
+      if (ACTIVE_SCOPE === scope) ACTIVE_SCOPE = null;
+      S.runningPath = "";
+      pushEntry({ ts: Date.now(), level: "warn", text: message, source: "live", file: rel });
+      return { ok: false, path: rel, error: message };
+    }
     // If a parser quirk skips __end, don't leave the scope patched forever.
     ORIG.setTimeout(() => {
       if (PENDING_SCOPE === scope) {
@@ -2459,8 +2522,11 @@
     return { ok: true, path: rel, scope: scope.id };
   }
 
-  async function hardReload() {
-    if (S.activePath) updateSession(true);
+  async function hardReload(opts) {
+    if (S.activePath) {
+      nlcSsSet(SS_FORCE_RUN, opts && opts.forceRun ? S.activePath : "");
+      updateSession(true);
+    }
     try {
       const wasOpen = S.panelOpen || nlcSsGet("nab-live-panel-open") === "1";
       nlcSsSet("nab-live-reopen", wasOpen ? "1" : "0");
@@ -2580,10 +2646,26 @@
       if (o.mode === "hard") {
         S.runningPath = path;
         S.activeCode = code;
-        updateSession(true);
-        return hardReload();
+        return hardReload({ forceRun: true });
       }
-      return beginSoftRun(path, code);
+      const result = beginSoftRun(path, code);
+      if (result && result.ok === false) {
+        // The compile was valid on its own, so a refusal here means an earlier
+        // top-level lexical binding is still in the global scope. Only a clean
+        // page can remove it. Guard against reloading forever if the next run
+        // fails for a different reason.
+        const key = "nab-live-escalated";
+        const prior = nlcSafeJson(nlcSsGet(key), {}) || {};
+        const recent = prior.path === path && Date.now() - nlcNum(prior.ts, 0) < 30000;
+        if (!recent) {
+          nlcSsSet(key, JSON.stringify({ path, ts: Date.now() }));
+          nlcToast("Top-level let/const/class needs a clean page; reloading…", "warn");
+          return hardReload({ forceRun: true });
+        }
+      } else {
+        nlcSsSet("nab-live-escalated", "");
+      }
+      return result;
     },
     async evaluate(code) {
       return evalInPage(code);
@@ -2616,6 +2698,7 @@
       if (!scope) return;
       ACTIVE_SCOPE = scope;
       scope.active = true;
+      scope.started = true;
       if (meta && meta.path) {
         scope.path = meta.path;
         S.runningPath = meta.path;
@@ -3512,7 +3595,7 @@
     if (!UI.statusLeft) return;
     UI.statusLeft.textContent = "Ln " + nlcNum(S.cursor && S.cursor.line, 1) + ", Col " + nlcNum(S.cursor && S.cursor.column, 1);
     const code = S.editor ? S.editor.getValue() : S.activeCode || "";
-    UI.statusSize.textContent = nlcFmtBytes(code.length);
+    UI.statusSize.textContent = nlcFmtBytes(nlcByteLength(code));
     UI.statusDirty.textContent = S.dirty ? "Unsaved" : S.activePath ? "Saved" : "No file";
     UI.statusDirty.className = S.dirty ? "nlc-dirty" : "nlc-ok";
     UI.statusRight.textContent = (S.status === "online" ? "● " : "○ ") + (S.clients || 0) + " tab" + (nlcNum(S.clients, 0) === 1 ? "" : "s") + " · v" + VERSION;
@@ -3714,12 +3797,12 @@
         closeDrawer();
         return;
       }
-      const target = e.target;
-      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
-      if (!typing) {
-        e.preventDefault();
-        closePanel();
-      }
+      // The find bar owns Escape while it is open; otherwise Escape closes the
+      // panel even when the editor textarea has focus (which is most of the time).
+      const find = document.querySelector("#nlcPanel .nlc-find");
+      if (find && !find.hidden) return;
+      e.preventDefault();
+      closePanel();
     }
   }
 
@@ -3803,7 +3886,6 @@
       S.savedCode = code;
       S.dirty = false;
       S.drafts.delete(S.activePath);
-      S.lastSavedAt = Date.now();
       updateSession(!!S.runningPath);
       sendEditorState();
       renderShell();
@@ -3903,7 +3985,7 @@
     const name = nlcBaseName(S.activePath).replace(/\.[^.]+$/, "") || "Live mod";
     let existing = [];
     try {
-      existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name || m.liveName === name);
+      existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name);
     } catch {}
     if (existing.length) {
       const ok = typeof confirm !== "function" || confirm('Replace the installed mod "' + name + '"?');

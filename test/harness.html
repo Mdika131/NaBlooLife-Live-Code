@@ -127,6 +127,7 @@
           this.listeners.get(name).push(fn);
         }
         close() { this.closed = true; }
+        fail() { if (typeof this.onerror === "function") this.onerror({}); }
         emit(name, data) {
           for (const fn of this.listeners.get(name) || []) {
             try { fn({ data: JSON.stringify(data) }); } catch (e) { console.error(e); }
@@ -279,6 +280,43 @@
           await sleep(80);
           const p = panel();
           ok(!p || p.offsetParent === null || p.getBoundingClientRect().width === 0 || !p.classList.contains("open"), "panel closes");
+
+          // Escape closes the panel even when the editor textarea has focus.
+          window.NAB_LIVE_EDITOR.open();
+          await sleep(80);
+          const escapeTa = codeArea();
+          if (escapeTa) {
+            escapeTa.focus();
+            escapeTa.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+          }
+          await sleep(100);
+          ok(!window.NAB_LIVE_EDITOR.state.panelOpen, "Escape closes the panel from the editor");
+
+          // Console rows created during a live run must survive the next dispose.
+          window.NAB_LIVE_EDITOR.open();
+          await sleep(60);
+          const rows = () => document.querySelectorAll(".nlc-console-list .nlc-entry");
+          await window.NAB_LIVE.runFile({ path: "ui.js", mode: "soft", code: 'NAB_LIVE.log("KEEP_FIRST");\n' });
+          await sleep(80);
+          ok([...rows()].some((el) => el.textContent.includes("KEEP_FIRST")), "first log is rendered");
+          await window.NAB_LIVE.runFile({ path: "ui.js", mode: "soft", code: 'NAB_LIVE.log("KEEP_SECOND");\n' });
+          await sleep(80);
+          ok([...rows()].some((el) => el.textContent.includes("KEEP_FIRST")), "earlier console rows survive a soft re-run");
+
+          // A classic-script compile refusal is reported, never reported as success.
+          const begin = window.NAB_LIVE_EDITOR.internals.beginSoftRun;
+          const firstLex = begin("lex.js", "const HARNESS_LEX = 1;\n");
+          const secondLex = begin("lex.js", "const HARNESS_LEX = 2;\n");
+          ok(firstLex && firstLex.ok === true, "first top-level const run starts");
+          ok(secondLex && secondLex.ok === false, "duplicate top-level const is reported as a failure");
+
+          // An SSE drop must actually reconnect.
+          const beforeStreams = FakeEventSource.all.length;
+          if (FakeEventSource.all[0]) FakeEventSource.all[0].fail();
+          ok(window.NAB_LIVE_EDITOR.state.status === "connecting", "stream drop shows reconnecting");
+          await waitFor(() => FakeEventSource.all.length > beforeStreams && window.NAB_LIVE_EDITOR.state.status === "online", 3500);
+          ok(FakeEventSource.all.length > beforeStreams, "stream drop opens a new connection");
+          ok(window.NAB_LIVE_EDITOR.state.status === "online", "stream drop reconnects to online");
 
           finish();
         })().catch((e) => {

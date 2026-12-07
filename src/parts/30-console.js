@@ -201,6 +201,8 @@
       entries.push(entry);
       if (entries.length > 600) entries.splice(0, entries.length - 600);
       if (tab === "console" && matches(entry)) {
+        const placeholder = list.querySelector(".nlc-empty");
+        if (placeholder) placeholder.remove();
         const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
         list.append(renderEntry(entry));
         while (list.children.length > 600) list.firstElementChild.remove();

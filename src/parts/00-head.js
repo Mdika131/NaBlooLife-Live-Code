@@ -13,6 +13,7 @@
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";
   const SS_SESSION = "nab-live-session";
+  const SS_FORCE_RUN = "nab-live-force-run";
   const MAX_FILE_BYTES = 2 * 1024 * 1024;
   const MAX_HIGHLIGHT_BYTES = 200 * 1024;
   const MAX_CONSOLE = 600;
@@ -43,7 +44,6 @@
     drawerOpen: false,
     settingsOpen: false,
     connectOpen: false,
-    busy: false,
     lastError: null,
     problems: [],
     consoleEntries: [],
@@ -54,15 +54,13 @@
     installed: [],
     runningPath: "",
     runningRevision: 0,
-    lastSavedAt: 0,
     lastEventAt: 0,
     reconnectAttempts: 0,
+    connectInFlight: false,
     unreadErrors: 0,
-    fab: null,
     panel: null,
     editor: null,
     console: null,
-    evalEnabled: false,
     shortcutsOpen: false,
     historyOpen: false,
     history: [],
@@ -98,6 +96,9 @@
 
   const nlcEl = (tag, props, children) => {
     const el = document.createElement(tag);
+    // Nodes built by the editor must never be disposed as part of a live mod
+    // scope. Mark them at creation, while they are still detached from the panel.
+    el.__nlcOwned = true;
     if (props) {
       for (const [k, v] of Object.entries(props)) {
         if (v == null || v === false) continue;
@@ -112,7 +113,13 @@
     }
     for (const child of [].concat(children || [])) {
       if (child == null || child === false) continue;
-      el.append(child.nodeType ? child : document.createTextNode(String(child)));
+      if (child.nodeType) {
+        el.append(child);
+      } else {
+        const text = document.createTextNode(String(child));
+        text.__nlcOwned = true;
+        el.append(text);
+      }
     }
     return el;
   };
@@ -137,6 +144,15 @@
     if (n === null || n === undefined || n === "") return fallback == null ? 0 : fallback;
     const v = Number(n);
     return Number.isFinite(v) ? v : fallback == null ? 0 : fallback;
+  };
+
+  const nlcByteLength = (s) => {
+    const text = String(s == null ? "" : s);
+    try {
+      return new TextEncoder().encode(text).length;
+    } catch {
+      return text.length;
+    }
   };
 
   const nlcFmtBytes = (n) => {

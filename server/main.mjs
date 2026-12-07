@@ -520,11 +520,20 @@ async function runCli() {
 
   assertGameRootInPlace(gameRoot);
 
+  const host = String(cli.host || "127.0.0.1").trim() || "127.0.0.1";
+  if (host === "0.0.0.0" || host === "::" || host === "[::]") {
+    console.error(
+      "Warning: --host " + host + " binds to every network interface. The bridge token, " +
+        "the editor page and the game files will be reachable from other machines. " +
+        "Use 127.0.0.1 unless you explicitly need LAN access.",
+    );
+  }
+
   const options = {
     gameRoot,
     workspace,
     port,
-    host: cli.host || "127.0.0.1",
+    host,
     token: resolveCliToken(cli.token),
     allowEval: cli.allowEval,
     noSw: cli.noSw,

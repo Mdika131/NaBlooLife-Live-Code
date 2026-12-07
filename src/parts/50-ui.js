@@ -875,7 +875,7 @@
     if (!UI.statusLeft) return;
     UI.statusLeft.textContent = "Ln " + nlcNum(S.cursor && S.cursor.line, 1) + ", Col " + nlcNum(S.cursor && S.cursor.column, 1);
     const code = S.editor ? S.editor.getValue() : S.activeCode || "";
-    UI.statusSize.textContent = nlcFmtBytes(code.length);
+    UI.statusSize.textContent = nlcFmtBytes(nlcByteLength(code));
     UI.statusDirty.textContent = S.dirty ? "Unsaved" : S.activePath ? "Saved" : "No file";
     UI.statusDirty.className = S.dirty ? "nlc-dirty" : "nlc-ok";
     UI.statusRight.textContent = (S.status === "online" ? "● " : "○ ") + (S.clients || 0) + " tab" + (nlcNum(S.clients, 0) === 1 ? "" : "s") + " · v" + VERSION;
@@ -1077,12 +1077,12 @@
         closeDrawer();
         return;
       }
-      const target = e.target;
-      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
-      if (!typing) {
-        e.preventDefault();
-        closePanel();
-      }
+      // The find bar owns Escape while it is open; otherwise Escape closes the
+      // panel even when the editor textarea has focus (which is most of the time).
+      const find = document.querySelector("#nlcPanel .nlc-find");
+      if (find && !find.hidden) return;
+      e.preventDefault();
+      closePanel();
     }
   }
 

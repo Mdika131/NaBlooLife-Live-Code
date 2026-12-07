@@ -36,7 +36,6 @@
       S.savedCode = code;
       S.dirty = false;
       S.drafts.delete(S.activePath);
-      S.lastSavedAt = Date.now();
       updateSession(!!S.runningPath);
       sendEditorState();
       renderShell();
@@ -136,7 +135,7 @@
     const name = nlcBaseName(S.activePath).replace(/\.[^.]+$/, "") || "Live mod";
     let existing = [];
     try {
-      existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name || m.liveName === name);
+      existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name);
     } catch {}
     if (existing.length) {
       const ok = typeof confirm !== "function" || confirm('Replace the installed mod "' + name + '"?');

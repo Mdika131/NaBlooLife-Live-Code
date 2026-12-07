@@ -1,5 +1,6 @@
 // Integration tests: real HTTP server, temp workspace, fixture game page.
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createServer } from "../server/main.mjs";
@@ -110,6 +111,33 @@ try {
   ok(res.status === 200 && html.includes("__NAB_LIVE_BRIDGE__"), "game.html gets the bridge config injected");
   ok(html.includes("/live-code.js"), "game.html gets the editor script injected");
   ok(String(res.headers.get("cache-control")).includes("no-store"), "game.html is not cached");
+  ok(res.headers.get("access-control-allow-origin") === null, "game.html is not CORS-readable by other origins");
+
+  // The page embeds the bearer token; only the bridge origin may load it.
+  res = await fetch(base + "/game.html", { headers: { "Sec-Fetch-Site": "cross-site", Origin: "https://evil.example" } });
+  ok(res.status === 403, "cross-site game.html request is refused");
+  // fetch() always sets Host from the URL, so use a raw request here.
+  const port = new URL(base).port;
+  const rawStatus = (headers) =>
+    new Promise((resolve) => {
+      const req = http.request({ hostname: "127.0.0.1", port, path: "/game.html", method: "GET", headers }, (r) => {
+        r.resume();
+        r.on("end", () => resolve(r.statusCode));
+      });
+      req.on("error", () => resolve(0));
+      req.end();
+    });
+  ok((await rawStatus({ Host: "evil.example" })) === 403, "game.html with a foreign Host is refused (DNS rebinding)");
+  res = await fetch(base + "/game.html", { headers: { Origin: "https://evil.example" } });
+  ok(res.status === 403, "game.html with a foreign Origin is refused");
+
+  // Dotfiles in the game clone must never be exposed.
+  fs.mkdirSync(path.join(GAME, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(GAME, ".git", "config"), "[remote]\n\turl = secret\n");
+  res = await fetch(base + "/.git/config");
+  ok(res.status === 403, "game .git/config is not served");
+  res = await fetch(base + "/.well-known/test.txt");
+  ok(res.status === 403, "dot-prefixed paths are not served");
 
   res = await fetch(base + "/live-code.js");
   ok(res.status === 200, "serves the built editor");

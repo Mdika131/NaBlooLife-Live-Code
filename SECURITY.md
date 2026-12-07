@@ -11,7 +11,8 @@ your own game clone, by you.
 - With `--allow-eval`, evaluate arbitrary JavaScript in the page.
 
 It cannot write to the game folder, and it refuses a game root inside this repository, a
-worktree, `.opencode`, temp or `C:`.
+worktree, `.opencode`, temp or `C:`. Static requests never expose dotfiles such as
+`.git/config`; the bridge warns when started with a wildcard `--host`.
 
 ## The token
 
@@ -19,6 +20,10 @@ worktree, `.opencode`, temp or `C:`.
   `--token`.
 - Required for every `/api/*` and `/mcp` call, and for `/events`.
 - Accepted as `Authorization: Bearer`, `x-live-token`, or `?token=` for `EventSource`.
+- `/game.html` injects the token into the page, so it is served only to same-origin
+  requests. Cross-site requests, foreign `Origin`/`Host` headers (DNS rebinding) and
+  cross-origin reads are refused. Open the game through the bridge rather than fetching
+  that URL from another site.
 - Not encrypted. A script running in the game page can read the injected token. So can
   anything that can read `.live-token`. Use a machine and a game you trust.
 - Never included in debug reports, logs, or the `dist` build.

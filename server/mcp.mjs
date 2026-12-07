@@ -460,7 +460,11 @@ export function createMcp(bridge) {
     const header = req && req.headers ? req.headers["mcp-session-id"] : "";
     let sid = String(header || "").trim();
     if (!sid && body && body.method === "initialize") sid = newId("mcp");
-    if (sid) sessions.set(sid, Date.now());
+    const now = Date.now();
+    for (const [key, ts] of sessions) {
+      if (now - ts > 3600000) sessions.delete(key);
+    }
+    if (sid) sessions.set(sid, now);
     return sid;
   }
 

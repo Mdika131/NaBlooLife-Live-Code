@@ -46,7 +46,7 @@ export function createWatcher(options = {}) {
     }
   }
 
-  function readOne(relativePath, removed) {
+  function readOne(relativePath) {
     if (closed || ignored(relativePath)) return;
     const full = path.resolve(root, relativePath);
     if (!full.startsWith(root + path.sep)) return;
@@ -67,7 +67,7 @@ export function createWatcher(options = {}) {
     if (content.includes("\0")) return;
     const hash = sha1(content);
     const recent = recentWrites.get(relativePath);
-    if (recent && recent.hash === hash && Date.now() - recent.ts < RECENT_WRITE_MS && !removed) {
+    if (recent && recent.hash === hash && Date.now() - recent.ts < RECENT_WRITE_MS) {
       return;
     }
     // A stale entry is harmless, but do not let the map grow forever.

@@ -39,6 +39,7 @@
       scripts: [],
       disposed: false,
       active: false,
+      started: false,
       lineOffset: 0,
     };
   }
@@ -67,11 +68,20 @@
     return true;
   }
 
+  function isEditorUi(node) {
+    // The editor logs, toasts and error marks while a live scope is active.
+    // Disposing the scope must not tear down the editor's own DOM.
+    const panel = document.getElementById("nlcPanel");
+    const fab = document.getElementById("nlcFab");
+    return !!(panel && panel.contains(node)) || !!(fab && fab.contains(node));
+  }
+
   function trackNode(scope, node) {
     if (!scope || !node) return;
     const type = node.nodeType;
     if (type !== 1 && type !== 3 && type !== 11) return;
     if (node === document.body || node === document.documentElement) return;
+    if (node.__nlcOwned || isEditorUi(node)) return;
     scope.nodes.add(node);
   }
 
@@ -261,7 +271,7 @@
         const fragChildren = frags.map((f) => Array.from(f.childNodes));
         const result = original.apply(this, args);
         const scope = ACTIVE_SCOPE;
-        if (scope && !scope.disposed) {
+        if (scope && !scope.disposed && !isEditorUi(this)) {
           for (const node of pick(this, args)) {
             if (node && node.nodeType === 11) {
               const idx = frags.indexOf(node);
@@ -292,7 +302,7 @@
             enumerable: html.enumerable,
             get: html.get,
             set(value) {
-              const scope = ACTIVE_SCOPE;
+              const scope = ACTIVE_SCOPE && !isEditorUi(this) ? ACTIVE_SCOPE : null;
               const before = scope ? childSnapshot(this) : null;
               html.set.call(this, value);
               if (scope) trackNewChildren(scope, this, before);
@@ -303,7 +313,7 @@
       const insertAdjacent = elProto.insertAdjacentHTML;
       if (typeof insertAdjacent === "function") {
         elProto.insertAdjacentHTML = function (position, markup) {
-          const scope = ACTIVE_SCOPE;
+          const scope = ACTIVE_SCOPE && !isEditorUi(this) ? ACTIVE_SCOPE : null;
           const pos = String(position || "").toLowerCase();
           const parent = pos === "beforebegin" || pos === "afterend" ? this.parentNode : this;
           const before = scope && parent ? childSnapshot(parent) : null;
@@ -316,7 +326,7 @@
       if (typeof insertElement === "function") {
         elProto.insertAdjacentElement = function (position, element) {
           const result = insertElement.call(this, position, element);
-          if (ACTIVE_SCOPE) trackNode(ACTIVE_SCOPE, element);
+          if (ACTIVE_SCOPE && !isEditorUi(this)) trackNode(ACTIVE_SCOPE, element);
           return result;
         };
       }
@@ -390,7 +400,12 @@
     if (live && scope && scope.lineOffset && (/live:\/\//.test(filename) || /live:\/\//.test(stack))) {
       line = Math.max(1, line - scope.lineOffset);
     }
-    const message = String((e && e.message) || e || "Unknown error");
+    // Chrome wraps a script compile error thrown during append() in a DOM
+    // message. Show the useful part, not the DOM call that happened to trigger it.
+    const message = String((e && e.message) || e || "Unknown error").replace(
+      /^Failed to execute 'append' on 'Element':\s*/i,
+      "",
+    );
     const entry = {
       ts: Date.now(),
       level: "error",
@@ -532,6 +547,20 @@
     scope.scripts.push(first, end);
     const parent = document.head || document.documentElement;
     parent.append(first, end);
+    // A classic script shares the global lexical environment with every earlier
+    // run. If top-level let/const/class names are still bound, the browser
+    // refuses to compile this script and __begin never executes. Report that
+    // instead of pretending the new version is running.
+    if (!scope.started) {
+      const message = "The browser refused to compile " + rel + " in the shared page scope (top-level let/const/class from an earlier run).";
+      disposeScope(scope);
+      if (CURRENT_SCOPE === scope) CURRENT_SCOPE = null;
+      if (PENDING_SCOPE === scope) PENDING_SCOPE = null;
+      if (ACTIVE_SCOPE === scope) ACTIVE_SCOPE = null;
+      S.runningPath = "";
+      pushEntry({ ts: Date.now(), level: "warn", text: message, source: "live", file: rel });
+      return { ok: false, path: rel, error: message };
+    }
     // If a parser quirk skips __end, don't leave the scope patched forever.
     ORIG.setTimeout(() => {
       if (PENDING_SCOPE === scope) {
@@ -543,8 +572,11 @@
     return { ok: true, path: rel, scope: scope.id };
   }
 
-  async function hardReload() {
-    if (S.activePath) updateSession(true);
+  async function hardReload(opts) {
+    if (S.activePath) {
+      nlcSsSet(SS_FORCE_RUN, opts && opts.forceRun ? S.activePath : "");
+      updateSession(true);
+    }
     try {
       const wasOpen = S.panelOpen || nlcSsGet("nab-live-panel-open") === "1";
       nlcSsSet("nab-live-reopen", wasOpen ? "1" : "0");
@@ -664,10 +696,26 @@
       if (o.mode === "hard") {
         S.runningPath = path;
         S.activeCode = code;
-        updateSession(true);
-        return hardReload();
+        return hardReload({ forceRun: true });
       }
-      return beginSoftRun(path, code);
+      const result = beginSoftRun(path, code);
+      if (result && result.ok === false) {
+        // The compile was valid on its own, so a refusal here means an earlier
+        // top-level lexical binding is still in the global scope. Only a clean
+        // page can remove it. Guard against reloading forever if the next run
+        // fails for a different reason.
+        const key = "nab-live-escalated";
+        const prior = nlcSafeJson(nlcSsGet(key), {}) || {};
+        const recent = prior.path === path && Date.now() - nlcNum(prior.ts, 0) < 30000;
+        if (!recent) {
+          nlcSsSet(key, JSON.stringify({ path, ts: Date.now() }));
+          nlcToast("Top-level let/const/class needs a clean page; reloading…", "warn");
+          return hardReload({ forceRun: true });
+        }
+      } else {
+        nlcSsSet("nab-live-escalated", "");
+      }
+      return result;
     },
     async evaluate(code) {
       return evalInPage(code);
@@ -700,6 +748,7 @@
       if (!scope) return;
       ACTIVE_SCOPE = scope;
       scope.active = true;
+      scope.started = true;
       if (meta && meta.path) {
         scope.path = meta.path;
         S.runningPath = meta.path;

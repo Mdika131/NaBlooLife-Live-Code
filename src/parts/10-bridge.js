@@ -108,44 +108,53 @@
 
   async function connect(opts) {
     const o = opts || {};
-    if (S.status === "connecting") return false;
-    S.bridgeUrl = String(S.bridgeUrl || DEFAULT_BRIDGE).trim().replace(/\/+$/, "");
-    if (!/^https?:\/\//i.test(S.bridgeUrl)) {
-      S.status = "error";
-      S.statusText = "Bridge URL must start with http:// or https://";
-      if (typeof refreshUi === "function") refreshUi();
-      nlcToast(S.statusText, "error");
-      return false;
-    }
-    S.manualClose = false;
-    S.status = "connecting";
-    S.statusText = "Connecting…";
-    S.lastError = null;
-    if (typeof refreshUi === "function") refreshUi();
+    // S.status is also a UI state ("Reconnecting…"). Using it as an in-flight
+    // guard made every scheduled retry cancel itself. Track the call instead.
+    if (S.connectInFlight) return false;
+    S.connectInFlight = true;
     try {
-      const hello = await api("/api/hello", { timeout: 8000 });
-      S.workspace = hello.workspace || "";
-      S.gameRoot = hello.gameRoot || "";
-      S.allowEval = !!hello.allowEval;
-      S.clients = nlcNum(hello.clients, 0);
-      if (Array.isArray(hello.files)) S.files = hello.files;
-      S.status = "online";
-      S.statusText = "Connected";
-      S.reconnectAttempts = 0;
-      S.lastEventAt = Date.now();
-      if (o.persist !== false) saveConfig();
-      openEvents();
-      await ensureActiveFile();
-      if (S.console) S.console.setEvalEnabled(!!S.allowEval);
+      S.bridgeUrl = String(S.bridgeUrl || DEFAULT_BRIDGE).trim().replace(/\/+$/, "");
+      if (!/^https?:\/\//i.test(S.bridgeUrl)) {
+        S.status = "error";
+        S.statusText = "Bridge URL must start with http:// or https://";
+        if (typeof refreshUi === "function") refreshUi();
+        nlcToast(S.statusText, "error");
+        return false;
+      }
+      S.manualClose = false;
+      S.status = "connecting";
+      S.statusText = "Connecting…";
+      S.lastError = null;
       if (typeof refreshUi === "function") refreshUi();
-      return true;
-    } catch (e) {
-      S.status = "error";
-      S.statusText = String((e && e.message) || e).slice(0, 90);
-      if (typeof refreshUi === "function") refreshUi();
-      nlcToast("Bridge: " + S.statusText, "error");
-      scheduleReconnect();
-      return false;
+      try {
+        const hello = await api("/api/hello", { timeout: 8000 });
+        if (S.manualClose) return false;
+        S.workspace = hello.workspace || "";
+        S.gameRoot = hello.gameRoot || "";
+        S.allowEval = !!hello.allowEval;
+        S.clients = nlcNum(hello.clients, 0);
+        if (Array.isArray(hello.files)) S.files = hello.files;
+        S.status = "online";
+        S.statusText = "Connected";
+        S.reconnectAttempts = 0;
+        S.lastEventAt = Date.now();
+        if (o.persist !== false) saveConfig();
+        openEvents();
+        await ensureActiveFile();
+        if (S.console) S.console.setEvalEnabled(!!S.allowEval);
+        if (typeof refreshUi === "function") refreshUi();
+        return true;
+      } catch (e) {
+        if (S.manualClose) return false;
+        S.status = "error";
+        S.statusText = String((e && e.message) || e).slice(0, 90);
+        if (typeof refreshUi === "function") refreshUi();
+        nlcToast("Bridge: " + S.statusText, "error");
+        scheduleReconnect();
+        return false;
+      }
+    } finally {
+      S.connectInFlight = false;
     }
   }
 
@@ -278,9 +287,12 @@
       }
       if (S.activePath && files.some((f) => f.path === S.activePath)) return true;
       const saved = nlcSafeJson(nlcSsGet(SS_SESSION), {}) || {};
+      const forced = nlcSsGet(SS_FORCE_RUN);
+      if (saved.draftPath && typeof saved.draft === "string") S.drafts.set(saved.draftPath, saved.draft);
       const wanted = saved.activePath && files.some((f) => f.path === saved.activePath) ? saved.activePath : files[0].path;
       await openFile(wanted, { force: false, restore: true });
-      if (saved.wasRunning && S.autoRun) {
+      if (forced === wanted) nlcSsSet(SS_FORCE_RUN, "");
+      if (saved.wasRunning && (S.autoRun || forced === wanted)) {
         setTimeout(() => {
           // Restoring after a reload is always a soft run; using the saved
           // "hard" preference here would reload the page again forever.
@@ -323,10 +335,9 @@
       return false;
     }
     if (!fromDisk) {
-      saved = S.drafts.get(rel);
-      if (saved == null) {
-        saved = "";
-      }
+      // Offline there is no disk content to compare against. A cached draft is
+      // unsaved by definition; treating it as "saved" hid the dirty state.
+      saved = "";
     }
     const draft = o.force ? null : S.drafts.get(rel);
     if (o.force) S.drafts.delete(rel);
@@ -651,12 +662,17 @@
 
   function updateSession(wasRunning) {
     if (!S.activePath) return;
+    // Keep unsaved edits across a hard reload. The in-memory draft map dies
+    // with the page, so the buffer has to travel in sessionStorage.
+    const dirty = !!(S.dirty && S.activeCode !== S.savedCode);
     nlcSsSet(
       SS_SESSION,
       JSON.stringify({
         activePath: S.activePath,
         wasRunning: wasRunning == null ? !!S.runningPath : !!wasRunning,
         autoRun: S.autoRun,
+        draftPath: dirty ? S.activePath : "",
+        draft: dirty ? S.activeCode : "",
         ts: Date.now(),
       }),
     );

@@ -72,6 +72,50 @@ function isInside(root, full) {
   return full === root || full.startsWith(root + path.sep);
 }
 
+/**
+ * /game.html embeds the bridge token, so it must never be readable by another
+ * origin. Browsers send Sec-Fetch-* headers that script cannot forge; the Host
+ * check also stops DNS rebinding, where evil.com resolves to 127.0.0.1 but the
+ * page's origin still looks local to the browser.
+ */
+function trustedPageRequest(req, bridge) {
+  const site = String((req.headers && req.headers["sec-fetch-site"]) || "").toLowerCase();
+  if (site && site !== "none" && site !== "same-origin") return false;
+  const dest = String((req.headers && req.headers["sec-fetch-dest"]) || "").toLowerCase();
+  if (dest && dest !== "document" && dest !== "iframe") return false;
+  const mode = String((req.headers && req.headers["sec-fetch-mode"]) || "").toLowerCase();
+  if (mode && mode !== "navigate" && mode !== "cors" && mode !== "no-cors") return false;
+  const origin = String((req.headers && req.headers.origin) || "").trim();
+  if (origin && origin.replace(/\/+$/, "") !== String(bridge.url || "").replace(/\/+$/, "")) return false;
+
+  const raw = String((req.headers && req.headers.host) || "").trim().toLowerCase();
+  if (!raw) return false;
+  let name;
+  let port;
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]");
+    if (end < 0) return false;
+    name = raw.slice(1, end);
+    port = raw.slice(end + 1).replace(/^:/, "");
+  } else {
+    const colon = raw.lastIndexOf(":");
+    name = colon >= 0 ? raw.slice(0, colon) : raw;
+    port = colon >= 0 ? raw.slice(colon + 1) : "";
+  }
+  const allowed = new Set(["127.0.0.1", "localhost", "::1"]);
+  let expectedPort = "";
+  try {
+    const parsed = new URL(bridge.url);
+    expectedPort = parsed.port;
+    const configured = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+    if (configured && configured !== "0.0.0.0" && configured !== "::") allowed.add(configured);
+  } catch {
+    // A malformed bridge URL should not open the check up.
+  }
+  if (!allowed.has(name)) return false;
+  return !port || !expectedPort || port === expectedPort;
+}
+
 function isKnownError(err) {
   return (
     err &&
@@ -231,7 +275,8 @@ export function createHttpHandler(bridge, opts = {}) {
     if (path.win32.isAbsolute(relativePath) || /^[a-zA-Z]:/.test(relativePath)) {
       throw bridgeError("forbidden", "The path is not allowed.");
     }
-    if (relativePath.split("/").some((part) => part === "..")) {
+    const parts = relativePath.split("/");
+    if (parts.some((part) => part === ".." || part.startsWith("."))) {
       throw bridgeError("forbidden", "The path is not allowed.");
     }
     let full = path.resolve(gameRoot, relativePath);
@@ -260,6 +305,9 @@ export function createHttpHandler(bridge, opts = {}) {
 
   function serveGame(req, res) {
     if (req.method !== "GET" && req.method !== "HEAD") return methodNotAllowed(req, res, "GET, HEAD");
+    if (!trustedPageRequest(req, bridge)) {
+      throw bridgeError("forbidden", "The editor page is only available from the bridge origin.");
+    }
     let htmlFile = gameHtml;
     let html;
     try {
@@ -290,11 +338,14 @@ export function createHttpHandler(bridge, opts = {}) {
     const closeIndex = html.toLowerCase().lastIndexOf("</body>");
     const output = closeIndex >= 0 ? html.slice(0, closeIndex) + injection + html.slice(closeIndex) : html + "\n" + injection;
     const body = Buffer.from(output, "utf8");
+    // This response carries the bearer token. Never let another origin read it.
+    res.removeHeader("Access-Control-Allow-Origin");
     res.writeHead(200, {
-      ...CORS_HEADERS,
       "Content-Type": "text/html; charset=utf-8",
       "Content-Length": body.length,
       "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
     });
     if (req.method === "HEAD") return res.end();
     res.end(body);

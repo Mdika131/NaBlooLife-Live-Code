@@ -55,8 +55,14 @@
       #nlcPanel, #nlcFab, .nlc-sheet, .nlc-toasts { --nlc-bg:#0d1117; --nlc-panel:#111720; --nlc-panel2:#151c26; --nlc-border:#26303d; --nlc-border2:#344256; --nlc-text:#e8eaed; --nlc-muted:#8b95a7; --nlc-accent:#ee3d23; --nlc-green:#38d996; --nlc-yellow:#f7c86b; --nlc-red:#ff5c5c; --nlc-code-bg:#0b0d12; --nlc-code-text:#d7dce5; --nlc-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace; }
       #nlcPanel { position:fixed; top:12px; right:12px; bottom:12px; width:min(680px,94vw); z-index:2147483000; display:flex; flex-direction:column; min-height:0; background:var(--nlc-bg); color:var(--nlc-text); border:1px solid var(--nlc-border2); border-radius:14px; box-shadow:0 24px 70px rgba(0,0,0,.55),0 0 0 1px rgba(0,0,0,.3); overflow:hidden; font-family:"Avenir Next","Mulish","Nunito",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark; opacity:0; transform:translateX(18px); pointer-events:none; visibility:hidden; transition:opacity .18s ease,transform .18s cubic-bezier(.2,.8,.2,1),visibility .18s; }
       #nlcPanel.open { opacity:1; transform:none; pointer-events:auto; visibility:visible; }
+      #nlcPanel.nlc-moving { transition:none; }
       #nlcPanel * { box-sizing:border-box; }
-      .nlc-head { display:flex; align-items:center; gap:10px; min-height:52px; padding:0 8px 0 13px; border-bottom:1px solid var(--nlc-border); background:linear-gradient(180deg,#141b25,#10161f); flex:0 0 auto; }
+      .nlc-head { display:flex; align-items:center; gap:10px; min-height:52px; padding:0 8px 0 13px; border-bottom:1px solid var(--nlc-border); background:linear-gradient(180deg,#141b25,#10161f); flex:0 0 auto; cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+      .nlc-head.nlc-moving { cursor:grabbing; }
+      .nlc-head button { cursor:pointer; }
+      .nlc-panel-grip { position:absolute; right:1px; bottom:1px; width:20px; height:20px; z-index:26; cursor:nwse-resize; touch-action:none; background:linear-gradient(135deg,transparent 46%,var(--nlc-border2) 46%,var(--nlc-border2) 54%,transparent 54%),linear-gradient(135deg,transparent 68%,var(--nlc-border2) 68%,var(--nlc-border2) 76%,transparent 76%); opacity:.75; }
+      .nlc-panel-grip:hover { opacity:1; }
+      .nlc-panel-grip[hidden] { display:none; }
       .nlc-brand { display:flex; align-items:center; gap:7px; font-size:12px; letter-spacing:.13em; font-weight:800; color:#f4f6f9; white-space:nowrap; }
       .nlc-logo { width:24px; height:24px; border-radius:7px; background:var(--nlc-accent); color:#fff; display:grid; place-items:center; }
       .nlc-logo svg { width:15px; height:15px; }
@@ -104,7 +110,7 @@
       .nlc-resizer { height:7px; flex:0 0 7px; cursor:row-resize; background:transparent; position:relative; touch-action:none; }
       .nlc-resizer::after { content:""; position:absolute; left:38%; right:38%; top:3px; height:1px; background:var(--nlc-border2); }
       .nlc-resizer:hover::after { background:var(--nlc-accent); }
-      .nlc-status { display:flex; align-items:center; gap:10px; min-height:25px; padding:0 10px; border-top:1px solid var(--nlc-border); background:#0b1017; color:#687386; font:10.5px/1.2 var(--nlc-mono); flex:0 0 auto; overflow:hidden; }
+      .nlc-status { display:flex; align-items:center; gap:10px; min-height:25px; padding:0 24px 0 10px; border-top:1px solid var(--nlc-border); background:#0b1017; color:#687386; font:10.5px/1.2 var(--nlc-mono); flex:0 0 auto; overflow:hidden; }
       .nlc-status span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
       .nlc-status .nlc-grow { flex:1; min-width:0; }
       .nlc-status .nlc-dirty { color:var(--nlc-yellow); }
@@ -187,11 +193,13 @@
       #nlcFab .nlc-fab-dot.error { background:var(--nlc-red); }
       #nlcFab .nlc-fab-badge { position:absolute; top:-3px; right:-3px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:var(--nlc-red); color:#fff; font:700 9.5px/17px var(--nlc-mono); text-align:center; border:2px solid #111720; }
       #nlcFab .nlc-fab-badge[hidden] { display:none; }
+      #nlcFab[hidden] { display:none !important; }
       .nlc-panel .nlc-hidden { display:none !important; }
       @media (max-width:700px) {
         #nlcPanel { top:0; right:0; bottom:0; left:0; width:auto; height:100dvh; border-radius:0; border:0; padding-top:env(safe-area-inset-top); padding-bottom:env(safe-area-inset-bottom); }
         #nlcPanel.open { transform:none; }
-        .nlc-head { min-height:48px; }
+        .nlc-panel-grip { display:none !important; }
+        .nlc-head { min-height:48px; cursor:default; touch-action:auto; user-select:auto; -webkit-user-select:auto; }
         .nlc-conn-host { display:none; }
         .nlc-toolbar { padding:5px 5px; }
         .nlc-btn { height:40px; padding:0 10px; }
@@ -249,6 +257,85 @@
     UI.fab.style.top = nlcClamp(saved.top, 4, innerHeight - 52) + "px";
     UI.fab.style.right = "auto";
     UI.fab.style.bottom = "auto";
+  }
+
+  function nlcSetFabEnabled(on, persist = true) {
+    S.fabEnabled = !!on;
+    if (persist) nlcLsSet(LS_FAB_ENABLED, S.fabEnabled ? "1" : "0");
+    if (UI.fab) UI.fab.hidden = !S.fabEnabled;
+    if (!S.fabEnabled && S.panelOpen) closePanel();
+    updateModWorkshopRow();
+    return S.fabEnabled;
+  }
+
+  function nlcCheckboxSrc(on) {
+    const phone = document.querySelector(".phone");
+    const gold = !!phone && phone.classList.contains("gold");
+    const dark = !!phone && phone.classList.contains("dark");
+    return gold
+      ? "gold/tableCheckbox" + (on ? "Checked" : "Unchecked") + ".png"
+      : "menu/Checkbox" + (on ? "Checked" : "Unchecked") + (dark ? "-dm" : "") + ".png";
+  }
+
+  function nlcModWorkshopRowHtml(on) {
+    return (
+      '<img src="ui/gear.png" alt="">' +
+      '<div class="t"><b>Live Code button</b><span>Show or hide the &lt;/&gt; editor button. Takes effect immediately.</span></div>' +
+      '<img class="ck" src="' +
+      nlcCheckboxSrc(on) +
+      '" alt="">'
+    );
+  }
+
+  function updateModWorkshopRow() {
+    const row = document.querySelector("[data-nlc-fab-toggle]");
+    if (!row) return;
+    row.setAttribute("aria-checked", S.fabEnabled ? "true" : "false");
+    const ck = row.querySelector(".ck");
+    if (ck) ck.src = nlcCheckboxSrc(S.fabEnabled);
+  }
+
+  function watchModWorkshop() {
+    const title = document.getElementById("sTitle");
+    const list = document.getElementById("sList");
+    if (!title || !list) return;
+    const tryInject = () => {
+      if (title.textContent.toUpperCase().indexOf("MOD WORKSHOP") < 0) return;
+      let row = list.querySelector("[data-nlc-fab-toggle]");
+      if (!row) {
+        row = nlcEl("div", {
+          class: "row",
+          "data-nlc-fab-toggle": "1",
+          tabindex: "0",
+          role: "checkbox",
+          "aria-label": "Live Code button",
+          html: nlcModWorkshopRowHtml(S.fabEnabled),
+        });
+        const toggle = () => {
+          try {
+            if (typeof window.play === "function") window.play("choice");
+          } catch {}
+          nlcSetFabEnabled(!S.fabEnabled);
+        };
+        row.addEventListener("click", toggle);
+        row.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle();
+          }
+        });
+        const anchor = list.querySelector('[data-mod="modLoader"]');
+        if (anchor && anchor.nextSibling) list.insertBefore(row, anchor.nextSibling);
+        else list.append(row);
+      }
+      updateModWorkshopRow();
+    };
+    tryInject();
+    if (typeof MutationObserver === "undefined") return;
+    new MutationObserver(tryInject).observe(title, { childList: true, characterData: true, subtree: true });
+    new MutationObserver(tryInject).observe(list, { childList: true });
+    const phone = document.querySelector(".phone");
+    if (phone) new MutationObserver(tryInject).observe(phone, { attributes: true, attributeFilter: ["class"] });
   }
 
   function onFabDown(e) {
@@ -319,6 +406,7 @@
       nlcEl("button", { class: "nlc-icon-btn", type: "button", "data-act": "close", title: "Close", "aria-label": "Close Live Code", html: NLC_ICONS.close }),
     );
     head.append(brand, conn, headActions);
+    const grip = nlcEl("div", { class: "nlc-panel-grip", title: "Drag to resize the panel", "aria-label": "Resize Live Code panel" });
 
     const toolbar = nlcEl("div", { class: "nlc-toolbar" });
     const fileBtn = nlcEl("button", { class: "nlc-btn", type: "button", "data-act": "files", title: "Files", html: NLC_ICONS.files + '<span class="nlc-label">Files</span>' });
@@ -389,11 +477,13 @@
       }
     });
 
-    panel.append(head, toolbar, conflict, main, status, drawer, more, dialog, toastHost);
+    panel.append(head, toolbar, conflict, main, status, drawer, more, dialog, toastHost, grip);
     panel.inert = true;
     drawer.inert = true;
     document.body.append(panel);
     UI.panel = panel;
+    UI.panelHead = head;
+    UI.panelGrip = grip;
     UI.connDot = connDot;
     UI.connText = connText;
     UI.connHost = connHost;
@@ -432,6 +522,8 @@
       renderFiles();
     });
     resizer.addEventListener("pointerdown", onResizeDown);
+    head.addEventListener("pointerdown", onPanelDragDown);
+    grip.addEventListener("pointerdown", onPanelResizeDown);
     renderShell();
     renderFiles();
   }
@@ -1000,6 +1092,105 @@
     UI.statusLeft.textContent = "Ln " + nlcNum(cursor.line, 1) + ", Col " + nlcNum(cursor.column, 1);
   }
 
+  function savePanelGeometry() {
+    nlcLsSet(LS_PANEL_GEOMETRY, JSON.stringify(S.panelGeometry));
+  }
+
+  function applyPanelGeometry() {
+    if (!UI.panel) return;
+    if (innerWidth <= 700) {
+      syncViewport();
+      return;
+    }
+    S.panelGeometry = nlcClampPanelGeometry(S.panelGeometry, innerWidth, innerHeight);
+    const g = S.panelGeometry;
+    UI.panel.style.left = g.left + "px";
+    UI.panel.style.top = g.top + "px";
+    UI.panel.style.width = g.width + "px";
+    UI.panel.style.height = g.height + "px";
+    UI.panel.style.right = "auto";
+    UI.panel.style.bottom = "auto";
+  }
+
+  function onPanelDragDown(e) {
+    if (innerWidth <= 700) return;
+    if (e.button != null && e.button !== 0) return;
+    if (e.target.closest && e.target.closest("button, input, select, textarea, a")) return;
+    e.preventDefault();
+    applyPanelGeometry();
+    const rect = UI.panel.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top };
+    UI.panel.classList.add("nlc-moving");
+    if (UI.panelHead) UI.panelHead.classList.add("nlc-moving");
+    try {
+      UI.panel.setPointerCapture(e.pointerId);
+    } catch {}
+    const move = (ev) => {
+      const dx = ev.clientX - start.x;
+      const dy = ev.clientY - start.y;
+      S.panelGeometry = nlcClampPanelGeometry(
+        Object.assign({}, S.panelGeometry, { left: start.left + dx, top: start.top + dy }),
+        innerWidth,
+        innerHeight,
+      );
+      applyPanelGeometry();
+    };
+    const up = () => {
+      UI.panel.classList.remove("nlc-moving");
+      if (UI.panelHead) UI.panelHead.classList.remove("nlc-moving");
+      try {
+        UI.panel.releasePointerCapture(e.pointerId);
+      } catch {}
+      UI.panel.removeEventListener("pointermove", move);
+      UI.panel.removeEventListener("pointerup", up);
+      UI.panel.removeEventListener("pointercancel", up);
+      savePanelGeometry();
+    };
+    UI.panel.addEventListener("pointermove", move);
+    UI.panel.addEventListener("pointerup", up);
+    UI.panel.addEventListener("pointercancel", up);
+  }
+
+  function onPanelResizeDown(e) {
+    if (innerWidth <= 700) return;
+    if (e.button != null && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    applyPanelGeometry();
+    const rect = UI.panel.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY, left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    UI.panel.classList.add("nlc-moving");
+    try {
+      UI.panelGrip.setPointerCapture(e.pointerId);
+    } catch {}
+    const move = (ev) => {
+      S.panelGeometry = nlcClampPanelGeometry(
+        {
+          left: start.left,
+          top: start.top,
+          width: start.width + (ev.clientX - start.x),
+          height: start.height + (ev.clientY - start.y),
+        },
+        innerWidth,
+        innerHeight,
+      );
+      applyPanelGeometry();
+    };
+    const up = () => {
+      UI.panel.classList.remove("nlc-moving");
+      try {
+        UI.panelGrip.releasePointerCapture(e.pointerId);
+      } catch {}
+      UI.panelGrip.removeEventListener("pointermove", move);
+      UI.panelGrip.removeEventListener("pointerup", up);
+      UI.panelGrip.removeEventListener("pointercancel", up);
+      savePanelGeometry();
+    };
+    UI.panelGrip.addEventListener("pointermove", move);
+    UI.panelGrip.addEventListener("pointerup", up);
+    UI.panelGrip.addEventListener("pointercancel", up);
+  }
+
   function onResizeDown(e) {
     e.preventDefault();
     const startY = e.clientY;
@@ -1112,13 +1303,19 @@
   function syncViewport() {
     if (!UI.panel) return;
     if (innerWidth > 700) {
-      UI.panel.style.height = "";
-      UI.panel.style.top = "";
-      UI.panel.style.bottom = "";
+      applyPanelGeometry();
       return;
     }
+    UI.panel.style.left = "0";
+    UI.panel.style.right = "0";
+    UI.panel.style.width = "auto";
     const vv = window.visualViewport;
-    if (!vv) return;
+    if (!vv) {
+      UI.panel.style.height = "100dvh";
+      UI.panel.style.top = "0";
+      UI.panel.style.bottom = "auto";
+      return;
+    }
     UI.panel.style.height = vv.height + "px";
     UI.panel.style.top = vv.offsetTop + "px";
     UI.panel.style.bottom = "auto";
@@ -1163,6 +1360,7 @@
   function onGlobalKey(e) {
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.shiftKey && (e.key === "l" || e.key === "L")) {
+      if (!S.fabEnabled) return;
       e.preventDefault();
       togglePanel();
       return;
@@ -1207,9 +1405,13 @@
     }
     UI.booted = true;
     nlcStyle("nlc-shell-css", nlcShellCss());
+    S.fabEnabled = nlcLsGet(LS_FAB_ENABLED) !== "0";
+    S.panelGeometry = nlcClampPanelGeometry(nlcSafeJson(nlcLsGet(LS_PANEL_GEOMETRY), null), innerWidth, innerHeight);
     S.consoleHeight = nlcClamp(nlcNum(nlcLsGet("nab-live-console-height"), nlcNum(S.consoleHeight, 190)), 90, Math.min(innerHeight * 0.45, 420));
     buildFab();
+    nlcSetFabEnabled(S.fabEnabled, false);
     buildPanel();
+    watchModWorkshop();
     document.addEventListener("keydown", onGlobalKey, true);
     document.addEventListener("click", (e) => {
       if (!S.moreOpen) return;

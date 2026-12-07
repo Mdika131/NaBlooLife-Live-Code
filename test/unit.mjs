@@ -156,7 +156,7 @@ const live = mod.NAB_LIVE;
 
 ok(!!editor, "NAB_LIVE_EDITOR is exported");
 ok(!!live, "NAB_LIVE runtime is exported");
-eq(editor.version, "0.1.2", "version matches");
+eq(editor.version, "0.1.3", "version matches");
 eq(typeof editor.open, "function", "editor.open is callable");
 eq(typeof live.runFile, "function", "NAB_LIVE.runFile is callable");
 eq(typeof live.onCleanup, "function", "NAB_LIVE.onCleanup is callable");
@@ -189,6 +189,14 @@ eq(stack("no location"), null, "returns null without a location");
 
 eq(editor.internals.nlcFmtBytes(2048), "2 KB", "formats kilobytes");
 eq(editor.internals.nlcFmtBytes(1048576), "1.0 MB", "formats megabytes");
+
+const clampGeo = editor.internals.nlcClampPanelGeometry;
+eq(clampGeo(null, 1280, 800), { left: 588, top: 12, width: 680, height: 776 }, "default desktop geometry fits the viewport");
+eq(clampGeo({ left: -100, top: -50, width: 5000, height: 5000 }, 1280, 800), { left: 4, top: 4, width: 1272, height: 792 }, "oversized geometry is clamped on screen");
+eq(editor.internals.nlcSetFabEnabled(false), false, "editor button can be turned off");
+ok(/Live Code button/.test(editor.internals.nlcModWorkshopRowHtml(editor.state.fabEnabled)), "settings row labels the Live Code button toggle");
+eq(editor.internals.nlcSetFabEnabled(true), true, "editor button can be turned back on");
+ok(/CheckboxChecked\.png/.test(editor.internals.nlcModWorkshopRowHtml(editor.state.fabEnabled)), "enabled toggle shows a checked box");
 
 eq(live.onCleanup(() => {}), false, "cleanup outside a run is rejected");
 

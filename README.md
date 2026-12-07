@@ -65,6 +65,16 @@ open the `</>` button:
 
 That is the whole loop.
 
+### Button and panel placement
+
+The `</>` button can be hidden from **Settings → Mod Workshop → Mods → Live Code button**.
+The setting persists in the browser and hides the button immediately; the keyboard
+shortcut is disabled too. Turn it back on from the same row.
+
+On desktop, drag the panel by its header and resize it from the bottom-right grip. It
+stays inside the screen and remembers the position and size. On phones the panel stays
+full-screen.
+
 ## Quick start
 
 You need Node 20 or newer. No `npm install`.

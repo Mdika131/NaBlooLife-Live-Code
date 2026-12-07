@@ -21,6 +21,7 @@
   <body>
     <div class="phone">
       <div class="topbar">NABLOOLIFE · HARNESS</div>
+      <div id="sTitle" hidden></div>
       <div class="s-list" id="sList">
         <div class="row"><b>Fake game</b><br />The Live Code panel is injected by the built mod.</div>
       </div>
@@ -140,6 +141,8 @@
         localStorage.removeItem("nab-live-config");
         localStorage.removeItem("nab-live-console-height");
         localStorage.removeItem("nab-live-fab-pos");
+        localStorage.removeItem("nab-live-fab-enabled");
+        localStorage.removeItem("nab-live-panel-geometry");
         sessionStorage.removeItem("nab-live-session");
       } catch {}
     </script>
@@ -346,6 +349,52 @@
           await sleep(450);
           ok(localStorage.getItem("nab-live-local:harness-local.js") === "window.__localHarness = 1;\n", "on-device save writes to localStorage");
           ok(window.__localHarness === 1, "on-device file runs after save");
+
+          // Mod Workshop row controls the floating button.
+          const sTitle = document.getElementById("sTitle");
+          if (sTitle) sTitle.textContent = "MOD WORKSHOP";
+          await sleep(80);
+          const fabToggle = document.querySelector("[data-nlc-fab-toggle]");
+          ok(!!fabToggle, "Mod Workshop gets a Live Code button row");
+          if (fabToggle) {
+            ok(!!fabToggle.querySelector(".ck"), "toggle row uses the game checkbox style");
+            fabToggle.click();
+            await sleep(60);
+            const fab = document.querySelector("#nlcFab");
+            ok(!!fab && fab.hidden, "turning the row off hides the button");
+            ok(localStorage.getItem("nab-live-fab-enabled") === "0", "button choice persists");
+            fabToggle.click();
+            await sleep(60);
+            ok(!!fab && !fab.hidden, "turning the row on shows the button");
+          }
+
+          // Desktop panel can be dragged and resized from its header and corner.
+          window.NAB_LIVE_EDITOR.open();
+          await sleep(80);
+          if (innerWidth > 700 && typeof PointerEvent === "function") {
+            const p2 = panel();
+            const pointer = (type, init) => new PointerEvent(type, Object.assign({ bubbles: true, button: 0 }, init));
+            const beforeDrag = p2.getBoundingClientRect();
+            const head = p2.querySelector(".nlc-head");
+            head.dispatchEvent(pointer("pointerdown", { clientX: beforeDrag.left + 40, clientY: beforeDrag.top + 20, pointerId: 1 }));
+            p2.dispatchEvent(pointer("pointermove", { clientX: beforeDrag.left - 100, clientY: beforeDrag.top - 50, pointerId: 1 }));
+            p2.dispatchEvent(pointer("pointerup", { pointerId: 1 }));
+            await sleep(60);
+            const afterDrag = p2.getBoundingClientRect();
+            ok(afterDrag.left < beforeDrag.left - 50, "panel header drags the panel");
+            ok(!!localStorage.getItem("nab-live-panel-geometry"), "panel geometry persists");
+            const grip = p2.querySelector(".nlc-panel-grip");
+            const beforeResize = p2.getBoundingClientRect();
+            grip.dispatchEvent(pointer("pointerdown", { clientX: beforeResize.right - 5, clientY: beforeResize.bottom - 5, pointerId: 2 }));
+            grip.dispatchEvent(pointer("pointermove", { clientX: beforeResize.right + 65, clientY: beforeResize.bottom + 45, pointerId: 2 }));
+            grip.dispatchEvent(pointer("pointerup", { pointerId: 2 }));
+            await sleep(60);
+            const afterResize = p2.getBoundingClientRect();
+            ok(afterResize.width > beforeResize.width + 40, "corner grip resizes the panel");
+          } else {
+            ok(true, "desktop drag/resize skipped on this viewport");
+            ok(true, "desktop resize skipped on this viewport");
+          }
 
           finish();
         })().catch((e) => {

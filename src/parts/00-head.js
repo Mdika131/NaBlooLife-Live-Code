@@ -8,10 +8,12 @@
 
   if (window.NAB_LIVE_EDITOR) return;
 
-  const VERSION = "0.1.2";
+  const VERSION = "0.1.3";
   const NAME = "Live Code";
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";
+  const LS_FAB_ENABLED = "nab-live-fab-enabled";
+  const LS_PANEL_GEOMETRY = "nab-live-panel-geometry";
   const SS_SESSION = "nab-live-session";
   const SS_FORCE_RUN = "nab-live-force-run";
   const MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -42,6 +44,8 @@
     autoRun: true,
     runMode: "soft",
     panelOpen: false,
+    fabEnabled: true,
+    panelGeometry: null,
     drawerOpen: false,
     settingsOpen: false,
     connectOpen: false,
@@ -140,6 +144,20 @@
   const nlcUid = (p) => (p || "nlc") + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   const nlcClamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+
+  // Keep a desktop panel wholly on screen with usable minimum dimensions.
+  const nlcClampPanelGeometry = (g, vw, vh) => {
+    const maxW = Math.max(240, vw - 8);
+    const maxH = Math.max(200, vh - 8);
+    const width = nlcClamp(nlcNum(g && g.width, Math.min(680, maxW)), Math.min(360, maxW), maxW);
+    const height = nlcClamp(nlcNum(g && g.height, maxH - 16), Math.min(260, maxH), maxH);
+    return {
+      left: Math.round(nlcClamp(nlcNum(g && g.left, Math.max(4, vw - width - 12)), 4, Math.max(4, vw - width - 4))),
+      top: Math.round(nlcClamp(nlcNum(g && g.top, 12), 4, Math.max(4, vh - height - 4))),
+      width: Math.round(width),
+      height: Math.round(height),
+    };
+  };
 
   const nlcNum = (n, fallback) => {
     if (n === null || n === undefined || n === "") return fallback == null ? 0 : fallback;

@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION = "0.1.2";
+export const VERSION = "0.1.3";
 export const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const DEFAULT_PORT = 8787;

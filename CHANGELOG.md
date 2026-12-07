@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.3 — 2026-12-07
+
+Editor window controls.
+
+- **Live Code button toggle.** A new **Live Code button** row in the game’s
+  **Settings → Mod Workshop → Mods** section turns the `</>` button on or off. The choice
+  persists in this browser, hides the button immediately, and closes an open panel.
+- **Draggable and resizable panel.** On desktop, drag the panel by its header and resize
+  it from the bottom-right corner. The size and position are clamped to the screen and
+  remembered across reloads. Mobile stays full-screen.
+
 ## 0.1.2 — 2026-12-07
 
 Phone and browser support.

@@ -1,9 +1,18 @@
-# Live Code 0.1.2
+# Live Code 0.1.3
 
-A code editor and debugger for NaBlooLife Overhaul mods — now usable on a phone or in a
-plain browser tab, with no local clone, Node server or bridge.
+A code editor and debugger for NaBlooLife Overhaul mods — now with a button you can hide
+and a panel you can move.
 
 ## New in this release
+
+- **Control the `</>` button.** Go to **Settings → Mod Workshop → Mods** and switch
+  **Live Code button** off to hide it. Switch it back on whenever you need the editor.
+  The choice is remembered in this browser.
+- **Move and resize the editor.** On desktop, drag the panel by its header or resize it
+  from the bottom-right grip. Geometry stays on screen and is remembered after a reload.
+  Phones keep the full-screen layout.
+
+## Also in 0.1.2
 
 - **On-device mode.** Install `live-code.js` through Custom Mod Sources and open `</>`.
   A standalone install starts in **On this device** mode: create, open, save, run and

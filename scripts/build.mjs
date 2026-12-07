@@ -20,7 +20,7 @@ if (!files.length) {
 }
 
 const banner =
-  "/* Live Code v0.1.2 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.\n" +
+  "/* Live Code v0.1.3 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.\n" +
   " * Standalone add-on. It does not edit the game.\n" +
   " * GNU GPL v3.0 licensed. NaBlooLife belongs to its respective authors. */\n";
 

@@ -26,7 +26,7 @@ and injects two script tags into `game.html` in memory only.
 - localStorage config key: `nab-live-config`
 - sessionStorage key: `nab-live-session`
 - Default port: `8787`
-- Version: `0.1.2`
+- Version: `0.1.3`
 
 ## Repository layout
 
@@ -80,7 +80,7 @@ may use a fixture path.
 On start, print:
 
 ```
-Live Code bridge 0.1.2
+Live Code bridge 0.1.3
 Game:      <absolute path>
 Workspace: <absolute path>
 Editor:    http://127.0.0.1:8787/game.html
@@ -131,7 +131,7 @@ Static:
 - `/` redirects to `/game.html`.
 - `/game.html` streams the game file and injects before `</body>`:
   ```html
-  <script>window.__NAB_LIVE_BRIDGE__={url:"http://127.0.0.1:8787",token:"...",workspace:"...",allowEval:false,version:"0.1.2"};</script>
+  <script>window.__NAB_LIVE_BRIDGE__={url:"http://127.0.0.1:8787",token:"...",workspace:"...",allowEval:false,version:"0.1.3"};</script>
   <script src="/live-code.js"></script>
   ```
   Escape `<` in the JSON to `\u003c`.
@@ -205,7 +205,7 @@ when the file has a syntax error (the save still succeeds; return `reloadError`)
 Transport: Streamable HTTP, JSON-RPC 2.0 over POST. Plain JSON responses are enough.
 Protocol: `2025-03-26` (also accept `2024-11-05`). On `initialize`, return
 `protocolVersion`, `capabilities:{tools:{},resources:{}}`, `serverInfo:{name:"live-code",
-version:"0.1.2"}`, an `instructions` string, and an `Mcp-Session-Id` response header.
+version:"0.1.3"}`, an `instructions` string, and an `Mcp-Session-Id` response header.
 `notifications/initialized` returns `202`. `ping` returns `{}`. `tools/list` returns the
 tools below. `tools/call` returns `{content:[{type:"text",text}], isError}`.
 `resources/list` and `resources/read` return the two docs resources. Handle JSON-RPC
@@ -260,6 +260,8 @@ Behavior notes:
 - Else read `localStorage["nab-live-config"]` `{url, token, autoRun, theme}`.
 - Else show the editor with a Connect screen (URL default `http://127.0.0.1:8787`).
 - Add a draggable FAB (`</>` glyph, 48px) to `document.body`; clicking opens the panel.
+- Mirror a **Live Code button** checkbox into Settings → Mod Workshop → Mods. It hides or
+  shows the FAB, closes the panel when turned off, and persists in `localStorage`.
 - Never add a Main Menu row or edit a game file.
 - Wait for `document.body`, but do not require the game UI to be ready.
 - If game UI globals exist, use `notice()` for short toasts; otherwise show own toast.
@@ -267,8 +269,9 @@ Behavior notes:
 ### Panel
 
 - Fixed overlay appended to `document.body` (outside `.phone`, so game zoom does not
-  affect it). Desktop: right-side panel, width `min(620px, 94vw)`, 12px inset. Mobile
-  (`max-width: 700px`): full screen, safe-area padding.
+  affect it). Desktop: right-side panel, width `min(680px, 94vw)`, 12px inset; the header
+  drags the panel and a bottom-right grip resizes it, with clamped geometry saved in
+  `localStorage`. Mobile (`max-width: 700px`): full screen, safe-area padding.
 - Header: `LIVE CODE`, connection dot + host, reload button, settings, close.
 - Toolbar: Save, Run, Auto-run toggle, mode selector (`Soft` / `Hard`), file drawer,
   more menu (Install copy, Download, Copy debug report, Shortcuts).

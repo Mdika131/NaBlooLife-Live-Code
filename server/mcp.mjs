@@ -3,7 +3,7 @@ import { CORS_HEADERS, newId } from "./util.mjs";
 
 const PROTOCOL = "2025-03-26";
 const ACCEPTED_VERSIONS = new Set(["2025-03-26", "2024-11-05"]);
-const SERVER_INFO = { name: "live-code", version: "0.1.1" };
+const SERVER_INFO = { name: "live-code", version: "0.1.2" };
 const MAX_TOOL_TEXT = 60000;
 
 const INSTRUCTIONS = [

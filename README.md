@@ -29,11 +29,30 @@ normal website and add `dist/live-code.js` through **Custom Mod Sources**.
 | Part | What it is | Do I need it? |
 |---|---|---|
 | **Live Code mod** | One `.js` file: `dist/live-code.js`. It adds the `</>` button and the editor panel. | Yes |
-| **Live Code Bridge** | A small local Node helper. It connects the panel to real files, serves the game, and exposes MCP for agents. | Yes for the full experience |
+| **Live Code Bridge** | A small local Node helper. It connects the panel to real files on disk, serves the game, and exposes MCP for agents. | Only for disk files and MCP |
 
 The mod is still a single installable `.js`. The bridge is the optional non-mod
 companion; it is not another game mod, does not edit game files, and only runs on your
 computer. The browser still runs the game; the bridge just connects it to files and MCP.
+
+### Playing on a phone, in a browser tab, or in the installed app?
+
+You do **not** need a game clone, Node, or the bridge. Install `dist/live-code.js` through
+**Settings → Custom Mod Sources** (or run the bridge once, which injects it for you), then
+open the `</>` button:
+
+- Choose **Work on this device** if asked. The status reads **On this device**.
+- **+** creates a file, **Save** writes it, **Run** executes it, and the file list deletes it.
+  All of that works entirely in the page — no server, no network request.
+- Files are kept in this browser's storage on this device. They survive reloads and app
+  restarts, but **clearing browser/app data removes them**. Use **More → Download .js** to
+  keep a copy, or connect the bridge to work with real files on disk.
+- **More → Install copy** adds the mod to the game's Mod Loader, so it loads on the next
+  boot even on a phone. Test it with the editor closed before sharing.
+- Version history and MCP tools need the bridge. Everything else — editing, running,
+  console, problems, soft/hard reload, download and install — works on-device.
+- Dialogs are drawn inside the panel (not native prompts), and touch targets and safe
+  areas are sized for phones.
 
 ## What it feels like
 
@@ -170,6 +189,12 @@ first when the game supports it.
 | `Esc` | Close the find bar or panel |
 
 ## Troubleshooting
+
+**“I can’t create or save a file”**  
+Check the status in the header. **On this device** means files live in this browser; if
+saving fails, the browser storage may be full or blocked in private mode. **Not connected**
+means bridge mode is selected — either connect the bridge or choose **Work on this device**
+from Settings or the Connect sheet.
 
 **“Token rejected”**  
 Copy the token again from the terminal or `.live-token`, then open Settings and paste it.

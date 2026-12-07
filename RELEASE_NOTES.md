@@ -1,8 +1,20 @@
-# Live Code 0.1.1
+# Live Code 0.1.2
 
-A bugfix release for the real-time code editor and debugger for NaBlooLife Overhaul mods.
+A code editor and debugger for NaBlooLife Overhaul mods — now usable on a phone or in a
+plain browser tab, with no local clone, Node server or bridge.
 
-## Fixed in this release
+## New in this release
+
+- **On-device mode.** Install `live-code.js` through Custom Mod Sources and open `</>`.
+  A standalone install starts in **On this device** mode: create, open, save, run and
+  delete mods entirely in the browser. The bridge, MCP and version history are optional.
+- **Touch-friendly dialogs.** New file, quick open, delete and replace-installed now use
+  dialogs inside the panel instead of native `prompt`/`confirm`, which are awkward on
+  phones and can be blocked in installed apps.
+- **Mobile layout.** Full-screen panel with safe-area insets, larger tap targets,
+  visible delete buttons on touch, and 16px inputs to avoid iOS zoom.
+
+## Fixed in 0.1.1
 
 - **Token exposure closed.** `GET /game.html` embedded the bridge bearer token and was
   readable from any website. It is now served only to same-origin requests; cross-site
@@ -31,7 +43,7 @@ A bugfix release for the real-time code editor and debugger for NaBlooLife Overh
 
 ## Install
 
-Option A, recommended: run the bridge.
+Option A, for files on disk and MCP: run the bridge.
 
 ```powershell
 cd NaBlooLife-Live-Code
@@ -41,8 +53,8 @@ npm run dev
 It serves `../NaBlooLife-Overhaul` at `http://127.0.0.1:8787/game.html` and injects the
 editor. No game file is modified.
 
-Option B: install `dist/live-code.js` through **Settings → Custom Mod Sources**, start
-the bridge, and connect with the printed URL and token.
+Option B, no bridge: install `dist/live-code.js` through **Settings → Custom Mod Sources**
+and tap `</>`. Choose **Work on this device** if asked — files live in this browser.
 
 The `live-code.js` asset attached to this release is the single file you install.
 

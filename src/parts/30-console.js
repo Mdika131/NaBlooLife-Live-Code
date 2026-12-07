@@ -55,8 +55,9 @@
       .nlc-console ::-webkit-scrollbar { width:9px; height:9px; }
       .nlc-console ::-webkit-scrollbar-thumb { background:#283241; border-radius:6px; border:2px solid #11161f; }
       @media (max-width:700px) {
-        .nlc-console-head { min-height:36px; }
-        .nlc-tab { padding:9px 8px 8px; }
+        .nlc-console-head { min-height:44px; }
+        .nlc-tab { min-height:40px; padding:0 10px; }
+        .nlc-console-tools button, .nlc-chip { min-height:36px; min-width:36px; padding:0 10px; }
         .nlc-console-list, .nlc-problems-list { font-size:12px; }
       }
     `;

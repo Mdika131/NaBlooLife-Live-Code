@@ -3,13 +3,15 @@
 
   function loadConfig() {
     const saved = nlcSafeJson(nlcLsGet(LS_CONFIG), {}) || {};
+    const injected = window.__NAB_LIVE_BRIDGE__;
     S.bridgeUrl = String(saved.url || DEFAULT_BRIDGE).replace(/\/+$/, "");
     S.token = String(saved.token || "");
     S.autoRun = saved.autoRun !== false;
     S.runMode = saved.runMode === "hard" ? "hard" : "soft";
     S.consoleOpen = saved.consoleOpen !== false;
+    // A standalone install has no injected config: work on the device by default.
+    S.mode = saved.mode === "bridge" || (injected && injected.url) ? "bridge" : "local";
 
-    const injected = window.__NAB_LIVE_BRIDGE__;
     if (injected && injected.url) {
       S.bridgeUrl = String(injected.url).replace(/\/+$/, "");
       S.token = String(injected.token || S.token || "");
@@ -24,11 +26,29 @@
       JSON.stringify({
         url: nlcBridgeBase(),
         token: S.token,
+        mode: S.mode,
         autoRun: S.autoRun,
         runMode: S.runMode,
         consoleOpen: S.consoleOpen,
       }),
     );
+  }
+
+  function canWriteFiles() {
+    return S.mode === "local" || S.status === "online";
+  }
+
+  function useLocalMode(opts) {
+    S.mode = "local";
+    disconnect();
+    S.statusText = "On this device";
+    S.manualClose = true;
+    nlcLocalFiles.seed();
+    S.files = nlcLocalFiles.list();
+    saveConfig();
+    ensureActiveFile();
+    if (typeof refreshUi === "function") refreshUi();
+    if (!(opts && opts.silent)) nlcToast("Working on this device. No bridge needed.", "info");
   }
 
   function anySignal(signals) {
@@ -177,7 +197,7 @@
   }
 
   function scheduleReconnect() {
-    if (S.manualClose || S.status === "online" || S.reconnectTimer) return;
+    if (S.mode !== "bridge" || S.manualClose || S.status === "online" || S.reconnectTimer) return;
     const n = Math.min(S.reconnectAttempts || 0, 5);
     const delay = Math.min(10000, 500 * Math.pow(2, n));
     S.reconnectAttempts = n + 1;
@@ -304,6 +324,11 @@
   }
 
   async function refreshFiles() {
+    if (S.mode === "local") {
+      S.files = nlcLocalFiles.list();
+      if (typeof refreshUi === "function") refreshUi();
+      return true;
+    }
     if (S.status !== "online") return false;
     try {
       const d = await api("/api/files");
@@ -325,7 +350,10 @@
     let saved = null;
     let fromDisk = false;
     try {
-      if (S.status === "online") {
+      if (S.mode === "local") {
+        saved = nlcLocalFiles.read(rel).content;
+        fromDisk = true;
+      } else if (S.status === "online") {
         const d = await api("/api/file", { query: { path: rel } });
         saved = String(d.content == null ? "" : d.content);
         fromDisk = true;

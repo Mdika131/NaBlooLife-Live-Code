@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2 — 2026-12-07
+
+Phone and browser support.
+
+- **On-device mode.** With no bridge, clone or Node server, the editor now stores mods in
+  this browser. Create, open, save, run and delete all work from a standalone install.
+  A standalone install starts in this mode; the Connect/Settings sheets offer a switch.
+- Dialogs for new file, quick open, delete and replace-installed are drawn inside the
+  panel instead of using native `prompt`/`confirm`, so they work on touch screens and in
+  installed apps.
+- Mobile layout: full-screen panel with safe-area insets, larger tap targets, visible
+  delete buttons on touch, and a 16px input font to avoid iOS zoom.
+- README documents the phone/browser/app workflow and what still needs the bridge.
+
 ## 0.1.1 — 2026-12-07
 
 Bugfix release.

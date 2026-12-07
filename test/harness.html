@@ -318,6 +318,35 @@
           ok(FakeEventSource.all.length > beforeStreams, "stream drop opens a new connection");
           ok(window.NAB_LIVE_EDITOR.state.status === "online", "stream drop reconnects to online");
 
+          // On-device mode: create, save and run with no bridge at all.
+          window.NAB_LIVE_EDITOR.internals.useLocalMode({ silent: true });
+          await sleep(250);
+          ok(window.NAB_LIVE_EDITOR.state.mode === "local", "can switch to on-device mode");
+          window.NAB_LIVE_EDITOR.open();
+          await sleep(120);
+          const newBtn = document.querySelector('#nlcPanel [data-act="new-file"]');
+          if (newBtn) newBtn.click();
+          await sleep(120);
+          const dialog = document.querySelector(".nlc-dialog");
+          ok(!!dialog && !dialog.hidden, "new file dialog opens without a bridge");
+          const dialogInput = document.querySelector(".nlc-dialog-card input");
+          if (dialogInput) dialogInput.value = "harness-local.js";
+          const dialogOk = document.querySelector('#nlcPanel [data-act="dialog-ok"]');
+          if (dialogOk) dialogOk.click();
+          await sleep(400);
+          ok(window.NAB_LIVE_EDITOR.state.files.some((f) => f.path === "harness-local.js"), "on-device file is created");
+          const localTa = codeArea();
+          if (localTa) {
+            localTa.value = "window.__localHarness = 1;\n";
+            localTa.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          await sleep(80);
+          const localSave = findButton(["save"]);
+          if (localSave) localSave.click();
+          await sleep(450);
+          ok(localStorage.getItem("nab-live-local:harness-local.js") === "window.__localHarness = 1;\n", "on-device save writes to localStorage");
+          ok(window.__localHarness === 1, "on-device file runs after save");
+
           finish();
         })().catch((e) => {
           failures.push("harness crashed");

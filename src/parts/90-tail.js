@@ -10,6 +10,8 @@
     runtime: NAB_LIVE,
     internals: {
       nlcNormPath,
+      nlcLocalFiles,
+      useLocalMode,
       nlcParseStack,
       nlcFmtBytes,
       nlcBridgeBase,

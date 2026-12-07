@@ -156,7 +156,7 @@ const live = mod.NAB_LIVE;
 
 ok(!!editor, "NAB_LIVE_EDITOR is exported");
 ok(!!live, "NAB_LIVE runtime is exported");
-eq(editor.version, "0.1.1", "version matches");
+eq(editor.version, "0.1.2", "version matches");
 eq(typeof editor.open, "function", "editor.open is callable");
 eq(typeof live.runFile, "function", "NAB_LIVE.runFile is callable");
 eq(typeof live.onCleanup, "function", "NAB_LIVE.onCleanup is callable");
@@ -171,6 +171,16 @@ eq(norm("/mods/a.js"), "mods/a.js", "strips leading slash");
 eq(norm("../escape.js"), "", "rejects parent traversal");
 eq(norm("a/../b.js"), "", "rejects nested traversal");
 eq(norm(""), "", "rejects empty path");
+
+const store = editor.internals.nlcLocalFiles;
+eq(editor.state.mode, "local", "standalone installs default to on-device mode");
+store.write("unit/a.js", "// one\n");
+eq(store.read("unit/a.js").content, "// one\n", "local store writes and reads");
+ok(store.list().some((f) => f.path === "unit/a.js"), "local store lists files");
+store.write("unit/a.js", "// two\n");
+eq(store.read("unit/a.js").content, "// two\n", "local store overwrites files");
+store.remove("unit/a.js");
+ok(!store.list().some((f) => f.path === "unit/a.js"), "local store deletes files");
 
 const stack = editor.internals.nlcParseStack;
 eq(stack("Error\n at foo (live://mods/a.js:12:5)"), { line: 12, column: 5 }, "parses live source URL");

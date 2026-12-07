@@ -8,7 +8,7 @@
 
   if (window.NAB_LIVE_EDITOR) return;
 
-  const VERSION = "0.1.1";
+  const VERSION = "0.1.2";
   const NAME = "Live Code";
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";
@@ -25,6 +25,7 @@
     token: "",
     status: "offline", // offline | connecting | online | error
     statusText: "Not connected",
+    mode: "local", // local | bridge — local needs no bridge, clone or server
     workspace: "",
     gameRoot: "",
     allowEval: false,

@@ -16,6 +16,22 @@
       if (S.autoRun && !o.silent) await runActive({ mode: "soft", silent: true });
       return true;
     }
+    if (S.mode === "local") {
+      try {
+        const written = nlcLocalFiles.write(S.activePath, code);
+        S.savedCode = code;
+        S.dirty = false;
+        S.drafts.delete(S.activePath);
+        updateSession(!!S.runningPath);
+        renderShell();
+        if (!o.silent) nlcToast("Saved " + written.path + " on this device", "info");
+        if (S.autoRun && !o.silent) await runActive({ mode: "soft", silent: true });
+        return true;
+      } catch (e) {
+        if (!o.silent) nlcToast("Save: " + String((e && e.message) || e), "error");
+        return false;
+      }
+    }
     if (S.status !== "online") {
       S.drafts.set(S.activePath, code);
       S.dirty = code !== S.savedCode;
@@ -77,7 +93,7 @@
       if (!o.silent) nlcToast("Open a file first", "warn");
       return false;
     }
-    if (S.dirty && S.status === "online") {
+    if (S.dirty && canWriteFiles()) {
       const saved = await saveActive({ silent: true });
       if (!saved) return false;
     }
@@ -138,8 +154,13 @@
       existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name);
     } catch {}
     if (existing.length) {
-      const ok = typeof confirm !== "function" || confirm('Replace the installed mod "' + name + '"?');
-      if (!ok) return false;
+      const ok = await nlcPrompt({
+        title: "Replace installed mod",
+        message: 'An installed copy named "' + name + '" already exists. Replace it?',
+        confirm: "Replace",
+        danger: true,
+      });
+      if (ok == null) return false;
       for (const mod of existing) {
         try {
           FL_MODS_USER.remove(mod.id);
@@ -206,10 +227,19 @@
   async function deleteFile(path) {
     const rel = nlcNormPath(path);
     if (!rel) return false;
-    const ok = typeof confirm !== "function" || confirm('Delete "' + rel + '" from the workspace?');
-    if (!ok) return false;
+    const ok = await nlcPrompt({
+      title: "Delete file",
+      message: 'Delete "' + rel + '"? This cannot be undone.',
+      confirm: "Delete",
+      danger: true,
+    });
+    if (ok == null) return false;
     try {
-      await api("/api/file/delete", { method: "POST", body: { path: rel, origin: "editor", clientId: S.clientId } });
+      if (S.mode === "local") {
+        nlcLocalFiles.remove(rel);
+      } else {
+        await api("/api/file/delete", { method: "POST", body: { path: rel, origin: "editor", clientId: S.clientId } });
+      }
       if (S.activePath === rel) {
         S.activePath = "";
         S.activeCode = "";
@@ -318,7 +348,14 @@
       return;
     }
     const current = S.activePath || "";
-    const answer = typeof prompt === "function" ? prompt("Open file:\n" + files.map((f) => f.path).slice(0, 40).join("\n"), current) : "";
+    const answer = await nlcPrompt({
+      title: "Open file",
+      message: "Type part of a file name. Available: " + files.map((f) => f.path).slice(0, 12).join(", "),
+      input: true,
+      value: current,
+      placeholder: "welcome.js",
+      confirm: "Open",
+    });
     if (answer == null) return;
     const needle = nlcNormPath(answer);
     if (!needle) return;

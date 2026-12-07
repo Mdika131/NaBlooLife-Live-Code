@@ -1,4 +1,4 @@
-/* Live Code v0.1.1 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.
+/* Live Code v0.1.2 — real-time editor and MCP bridge for NaBlooLife Overhaul mods.
  * Standalone add-on. It does not edit the game.
  * GNU GPL v3.0 licensed. NaBlooLife belongs to its respective authors. */
 /* ---- 00-head.js ---- */
@@ -12,7 +12,7 @@
 
   if (window.NAB_LIVE_EDITOR) return;
 
-  const VERSION = "0.1.1";
+  const VERSION = "0.1.2";
   const NAME = "Live Code";
   const DEFAULT_BRIDGE = "http://127.0.0.1:8787";
   const LS_CONFIG = "nab-live-config";
@@ -29,6 +29,7 @@
     token: "",
     status: "offline", // offline | connecting | online | error
     statusText: "Not connected",
+    mode: "local", // local | bridge — local needs no bridge, clone or server
     workspace: "",
     gameRoot: "",
     allowEval: false,
@@ -332,19 +333,103 @@
   };
 
 
+/* ---- 05-local.js ---- */
+/* On-device file store. The editor needs no bridge, clone or server: mods live in
+ * this browser's localStorage, which also works in installed web apps on a phone. */
+
+  const LS_LOCAL_INDEX = "nab-live-local-index";
+  const LS_LOCAL_PREFIX = "nab-live-local:";
+  const MAX_LOCAL_FILE_BYTES = 2 * 1024 * 1024;
+
+  const nlcLocalFiles = (() => {
+    function allPaths() {
+      const parsed = nlcSafeJson(nlcLsGet(LS_LOCAL_INDEX), []);
+      return Array.isArray(parsed) ? parsed.filter((p) => typeof p === "string" && nlcNormPath(p) === p) : [];
+    }
+
+    function setPaths(paths) {
+      nlcLsSet(LS_LOCAL_INDEX, JSON.stringify(paths));
+    }
+
+    function contentKey(path) {
+      return LS_LOCAL_PREFIX + path;
+    }
+
+    function mtimeKey(path) {
+      return LS_LOCAL_PREFIX + path + ":mtime";
+    }
+
+    function list(query) {
+      const needle = String(query || "").trim().toLowerCase();
+      return allPaths()
+        .filter((path) => !needle || path.toLowerCase().includes(needle))
+        .map((path) => {
+          const content = nlcLsGet(contentKey(path)) || "";
+          return { path, size: nlcByteLength(content), mtime: nlcNum(nlcLsGet(mtimeKey(path)), 0) };
+        })
+        .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    }
+
+    function read(path) {
+      const rel = nlcNormPath(path);
+      if (!rel || !allPaths().includes(rel)) throw new Error("File not found: " + rel);
+      return { path: rel, content: nlcLsGet(contentKey(rel)) || "", mtime: nlcNum(nlcLsGet(mtimeKey(rel)), 0) };
+    }
+
+    function write(path, content) {
+      const rel = nlcNormPath(path);
+      if (!rel) throw new Error("A file name is required.");
+      const text = String(content == null ? "" : content);
+      const size = nlcByteLength(text);
+      if (size > MAX_LOCAL_FILE_BYTES) throw new Error("File is larger than the 2 MiB on-device limit.");
+      const ts = Date.now();
+      nlcLsSet(contentKey(rel), text);
+      // localStorage writes are silent on quota errors; verify the result.
+      if ((nlcLsGet(contentKey(rel)) || "") !== text) throw new Error("Device storage is full. Delete a file or use a smaller mod.");
+      nlcLsSet(mtimeKey(rel), String(ts));
+      const paths = allPaths();
+      if (!paths.includes(rel)) setPaths(paths.concat([rel]).sort());
+      return { path: rel, size, mtime: ts };
+    }
+
+    function remove(path) {
+      const rel = nlcNormPath(path);
+      if (!rel || !allPaths().includes(rel)) throw new Error("File not found: " + rel);
+      nlcLsSet(contentKey(rel), null);
+      nlcLsSet(mtimeKey(rel), null);
+      setPaths(allPaths().filter((p) => p !== rel));
+      return { path: rel };
+    }
+
+    function seed() {
+      if (allPaths().length) return false;
+      try {
+        write("welcome.js", newFileTemplate("welcome"));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    return { list, read, write, remove, seed, limit: MAX_LOCAL_FILE_BYTES };
+  })();
+
+
 /* ---- 10-bridge.js ---- */
 /* Bridge client: config, authenticated fetch, SSE events, file sync and the
  * command bus the MCP server uses to inspect the page. */
 
   function loadConfig() {
     const saved = nlcSafeJson(nlcLsGet(LS_CONFIG), {}) || {};
+    const injected = window.__NAB_LIVE_BRIDGE__;
     S.bridgeUrl = String(saved.url || DEFAULT_BRIDGE).replace(/\/+$/, "");
     S.token = String(saved.token || "");
     S.autoRun = saved.autoRun !== false;
     S.runMode = saved.runMode === "hard" ? "hard" : "soft";
     S.consoleOpen = saved.consoleOpen !== false;
+    // A standalone install has no injected config: work on the device by default.
+    S.mode = saved.mode === "bridge" || (injected && injected.url) ? "bridge" : "local";
 
-    const injected = window.__NAB_LIVE_BRIDGE__;
     if (injected && injected.url) {
       S.bridgeUrl = String(injected.url).replace(/\/+$/, "");
       S.token = String(injected.token || S.token || "");
@@ -359,11 +444,29 @@
       JSON.stringify({
         url: nlcBridgeBase(),
         token: S.token,
+        mode: S.mode,
         autoRun: S.autoRun,
         runMode: S.runMode,
         consoleOpen: S.consoleOpen,
       }),
     );
+  }
+
+  function canWriteFiles() {
+    return S.mode === "local" || S.status === "online";
+  }
+
+  function useLocalMode(opts) {
+    S.mode = "local";
+    disconnect();
+    S.statusText = "On this device";
+    S.manualClose = true;
+    nlcLocalFiles.seed();
+    S.files = nlcLocalFiles.list();
+    saveConfig();
+    ensureActiveFile();
+    if (typeof refreshUi === "function") refreshUi();
+    if (!(opts && opts.silent)) nlcToast("Working on this device. No bridge needed.", "info");
   }
 
   function anySignal(signals) {
@@ -512,7 +615,7 @@
   }
 
   function scheduleReconnect() {
-    if (S.manualClose || S.status === "online" || S.reconnectTimer) return;
+    if (S.mode !== "bridge" || S.manualClose || S.status === "online" || S.reconnectTimer) return;
     const n = Math.min(S.reconnectAttempts || 0, 5);
     const delay = Math.min(10000, 500 * Math.pow(2, n));
     S.reconnectAttempts = n + 1;
@@ -639,6 +742,11 @@
   }
 
   async function refreshFiles() {
+    if (S.mode === "local") {
+      S.files = nlcLocalFiles.list();
+      if (typeof refreshUi === "function") refreshUi();
+      return true;
+    }
     if (S.status !== "online") return false;
     try {
       const d = await api("/api/files");
@@ -660,7 +768,10 @@
     let saved = null;
     let fromDisk = false;
     try {
-      if (S.status === "online") {
+      if (S.mode === "local") {
+        saved = nlcLocalFiles.read(rel).content;
+        fromDisk = true;
+      } else if (S.status === "online") {
         const d = await api("/api/file", { query: { path: rel } });
         saved = String(d.content == null ? "" : d.content);
         fromDisk = true;
@@ -1666,8 +1777,9 @@
       .nlc-console ::-webkit-scrollbar { width:9px; height:9px; }
       .nlc-console ::-webkit-scrollbar-thumb { background:#283241; border-radius:6px; border:2px solid #11161f; }
       @media (max-width:700px) {
-        .nlc-console-head { min-height:36px; }
-        .nlc-tab { padding:9px 8px 8px; }
+        .nlc-console-head { min-height:44px; }
+        .nlc-tab { min-height:40px; padding:0 10px; }
+        .nlc-console-tools button, .nlc-chip { min-height:36px; min-width:36px; padding:0 10px; }
         .nlc-console-list, .nlc-problems-list { font-size:12px; }
       }
     `;
@@ -2748,6 +2860,12 @@
     historyList: null,
     historyEmpty: null,
     more: null,
+    dialog: null,
+    dialogTitle: null,
+    dialogMessage: null,
+    dialogInput: null,
+    dialogOk: null,
+    dialogCancel: null,
     toasts: null,
     settingsUrl: null,
     settingsToken: null,
@@ -2846,6 +2964,15 @@
       .nlc-empty { color:#697386; padding:16px 10px; font:11.5px/1.5 var(--nlc-mono); }
       .nlc-sheet { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:14px; background:rgba(3,6,10,.62); backdrop-filter:blur(3px); }
       .nlc-sheet[hidden] { display:none; }
+      .nlc-dialog { position:absolute; inset:0; z-index:40; display:flex; align-items:center; justify-content:center; padding:14px; background:rgba(3,6,10,.74); }
+      .nlc-dialog[hidden] { display:none; }
+      .nlc-dialog-card { width:min(420px,100%); background:var(--nlc-panel); border:1px solid var(--nlc-border2); border-radius:12px; box-shadow:0 24px 60px rgba(0,0,0,.5); padding:16px; }
+      .nlc-dialog-card h3 { margin:0 0 4px; font-size:13px; }
+      .nlc-dialog-card p { margin:0 0 12px; color:var(--nlc-muted); font-size:11.5px; line-height:1.5; }
+      .nlc-dialog-card input { width:100%; height:40px; border:1px solid var(--nlc-border); border-radius:7px; background:#080c11; color:var(--nlc-text); padding:0 10px; font:13px/1 var(--nlc-mono); outline:none; }
+      .nlc-dialog-card input:focus { border-color:var(--nlc-accent); }
+      .nlc-dialog-card input[hidden] { display:none; }
+      .nlc-btn.danger { background:#7d2020; border-color:#a33; }
       .nlc-card { width:min(460px,100%); max-height:84%; overflow:auto; background:var(--nlc-panel); border:1px solid var(--nlc-border2); border-radius:12px; box-shadow:0 24px 60px rgba(0,0,0,.45); padding:16px; }
       .nlc-card h3 { margin:0 0 4px; font-size:13px; letter-spacing:.04em; }
       .nlc-card p { margin:0 0 12px; color:var(--nlc-muted); font-size:11.5px; line-height:1.5; }
@@ -2899,11 +3026,15 @@
         .nlc-head { min-height:48px; }
         .nlc-conn-host { display:none; }
         .nlc-toolbar { padding:5px 5px; }
-        .nlc-btn { height:34px; padding:0 8px; }
+        .nlc-btn { height:40px; padding:0 10px; }
         .nlc-btn .nlc-label { display:none; }
         .nlc-btn.primary .nlc-label { display:inline; }
         .nlc-auto .nlc-label { display:none; }
-        .nlc-mode button { padding:0 7px; }
+        .nlc-icon-btn { width:40px; height:40px; }
+        .nlc-mode button { min-width:44px; height:36px; padding:0 8px; }
+        .nlc-file .nlc-del { width:40px; height:40px; opacity:1; }
+        .nlc-file .nlc-del svg { width:17px; height:17px; }
+        .nlc-dialog-card input { height:44px; font-size:16px; }
         .nlc-status { gap:7px; }
         .nlc-card { max-height:88%; }
         .nlc-drawer { width:min(330px,94%); }
@@ -3069,7 +3200,28 @@
     const toastHost = nlcEl("div", { class: "nlc-toasts", "aria-live": "polite" });
     const more = nlcEl("div", { class: "nlc-more", hidden: true });
 
-    panel.append(head, toolbar, conflict, main, status, drawer, more, toastHost);
+    const dialog = nlcEl("div", { class: "nlc-dialog", hidden: true });
+    const dialogCard = nlcEl("div", { class: "nlc-dialog-card", role: "dialog", "aria-modal": "true" });
+    const dialogTitle = nlcEl("h3", null, "");
+    const dialogMessage = nlcEl("p", null, "");
+    const dialogInput = nlcEl("input", { type: "text", "aria-label": "Dialog input" });
+    const dialogActions = nlcEl("div", { class: "nlc-card-actions" });
+    const dialogCancel = nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "dialog-cancel" }, "Cancel");
+    const dialogOk = nlcEl("button", { class: "nlc-btn primary", type: "button", "data-act": "dialog-ok" }, "OK");
+    dialogActions.append(nlcEl("span", { class: "nlc-grow" }), dialogCancel, dialogOk);
+    dialogCard.append(dialogTitle, dialogMessage, dialogInput, dialogActions);
+    dialog.append(dialogCard);
+    dialogInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finishDialog(nlcNormPath(dialogInput.value) ? dialogInput.value.trim() : null);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finishDialog(null);
+      }
+    });
+
+    panel.append(head, toolbar, conflict, main, status, drawer, more, dialog, toastHost);
     panel.inert = true;
     drawer.inert = true;
     document.body.append(panel);
@@ -3093,6 +3245,12 @@
     UI.drawerList = fileList;
     UI.drawerSearch = searchInput;
     UI.more = more;
+    UI.dialog = dialog;
+    UI.dialogTitle = dialogTitle;
+    UI.dialogMessage = dialogMessage;
+    UI.dialogInput = dialogInput;
+    UI.dialogOk = dialogOk;
+    UI.dialogCancel = dialogCancel;
     UI.toasts = toastHost;
 
     buildSheets(panel);
@@ -3133,6 +3291,7 @@
       nlcEl("button", { class: "nlc-btn primary", type: "button", "data-act": "settings-save" }, "Save & connect"),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "copy-mcp" }, "Copy MCP config"),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "download-editor" }, "Download mod"),
+      nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "use-local" }, "Work on this device"),
       nlcEl("span", { class: "nlc-grow" }),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "disconnect" }, "Disconnect"),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "sheet-close" }, "Close"),
@@ -3145,7 +3304,7 @@
     const connectCard = nlcEl("div", { class: "nlc-card" });
     connectCard.append(
       nlcEl("h3", null, "Connect to the bridge"),
-      nlcEl("p", null, "Start the bridge with npm start, then paste the URL and token it prints. The game can also be served by the bridge, which skips this step."),
+      nlcEl("p", null, "No bridge? Choose 'Work on this device' to create, save and run mods in this browser. With a bridge, paste its URL and token for files on disk and MCP."),
     );
     const connectUrl = field("Bridge URL", "text", "http://127.0.0.1:8787");
     const connectToken = field("Token", "password", "Paste the token");
@@ -3153,6 +3312,7 @@
     const connectActions = nlcEl("div", { class: "nlc-card-actions" });
     connectActions.append(
       nlcEl("button", { class: "nlc-btn primary", type: "button", "data-act": "connect-go" }, "Connect"),
+      nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "use-local" }, "Work on this device"),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "copy-mcp" }, "Copy MCP config"),
       nlcEl("button", { class: "nlc-btn ghost", type: "button", "data-act": "sheet-close" }, "Cancel"),
     );
@@ -3176,7 +3336,7 @@
     const shortcutsCard = nlcEl("div", { class: "nlc-card" });
     const shortcutRows = [
       ["Ctrl/Cmd + S", "Save and run"],
-      ["Ctrl/Cmd + Enter", "Run without saving"],
+      ["Ctrl/Cmd + Enter", "Run (saves first if dirty)"],
       ["Ctrl/Cmd + F", "Find in the file"],
       ["Ctrl/Cmd + P", "Quick open a file"],
       ["Ctrl/Cmd + Shift + L", "Open or close Live Code"],
@@ -3299,6 +3459,12 @@
       case "new-file":
         createNewFile();
         break;
+      case "dialog-ok":
+        finishDialog(UI.dialogInput && !UI.dialogInput.hidden ? UI.dialogInput.value.trim() : true);
+        break;
+      case "dialog-cancel":
+        finishDialog(null);
+        break;
       case "refresh-files":
         refreshFiles();
         break;
@@ -3316,6 +3482,10 @@
         break;
       case "connect-go":
         applyConnect();
+        break;
+      case "use-local":
+        useLocalMode();
+        closeSheets();
         break;
       case "copy-mcp":
         copyMcpConfig();
@@ -3444,6 +3614,7 @@
     S.autoRun = !!UI.settingsAuto.checked;
     S.runMode = UI.settingsMode.value === "hard" ? "hard" : "soft";
     saveConfig();
+    S.mode = "bridge";
     const ok = await connect({ persist: true });
     if (ok) {
       closeSheets();
@@ -3458,6 +3629,7 @@
     S.token = String(UI.connectToken.value || "").trim();
     saveConfig();
     UI.connectStatus.textContent = "Connecting…";
+    S.mode = "bridge";
     const ok = await connect({ persist: true });
     if (ok) {
       closeSheets();
@@ -3500,8 +3672,8 @@
       nlcToast("Pick a file first", "warn");
       return;
     }
-    if (S.status !== "online") {
-      nlcToast("Connect the bridge to see history", "warn");
+    if (S.mode !== "bridge" || S.status !== "online") {
+      nlcToast("Version history is available with the bridge", "warn");
       return;
     }
     S.historyPath = path;
@@ -3562,16 +3734,18 @@
   function renderShell() {
     if (!UI.panel) return;
     const status = S.status || "offline";
-    UI.connDot.className = "nlc-dot " + (status === "online" ? "online" : status === "connecting" ? "connecting" : status === "error" ? "error" : "");
-    UI.connText.textContent = S.statusText || (status === "online" ? "Connected" : "Offline");
-    UI.connHost.textContent = S.bridgeUrl ? nlcBridgeBase().replace(/^https?:\/\//, "") : "";
-    if (UI.fabDot) UI.fabDot.className = "nlc-fab-dot " + (status === "online" ? "online" : status === "connecting" ? "connecting" : status === "error" ? "error" : "");
+    const local = S.mode === "local";
+    const ready = local || status === "online";
+    UI.connDot.className = "nlc-dot " + (ready ? "online" : status === "connecting" ? "connecting" : status === "error" ? "error" : "");
+    UI.connText.textContent = local ? "On this device" : S.statusText || (status === "online" ? "Connected" : "Offline");
+    UI.connHost.textContent = local ? "no bridge needed" : S.bridgeUrl ? nlcBridgeBase().replace(/^https?:\/\//, "") : "";
+    if (UI.fabDot) UI.fabDot.className = "nlc-fab-dot " + (ready ? "online" : status === "connecting" ? "connecting" : status === "error" ? "error" : "");
     if (UI.fabBadge) {
       const count = nlcNum(S.unreadErrors, 0);
       UI.fabBadge.hidden = count <= 0;
       UI.fabBadge.textContent = count > 99 ? "99+" : String(count);
     }
-    UI.saveBtn.disabled = !S.activePath || status !== "online";
+    UI.saveBtn.disabled = !S.activePath || !ready;
     UI.saveBtn.classList.toggle("dirty", !!S.dirty);
     UI.runBtn.disabled = !S.activePath;
     UI.autoBtn.classList.toggle("on", !!S.autoRun);
@@ -3584,10 +3758,10 @@
     if (S.drawerOpen) renderFiles();
     if (S.historyOpen) renderHistory();
     if (S.settingsOpen) {
-      UI.settingsStatus.textContent = status === "online" ? "Connected to " + S.workspace : S.statusText || "Not connected";
+      UI.settingsStatus.textContent = local ? "On this device — no bridge needed" : status === "online" ? "Connected to " + S.workspace : S.statusText || "Not connected";
     }
     if (S.connectOpen) {
-      UI.connectStatus.textContent = status === "online" ? "Connected to " + S.workspace : S.statusText || "Offline";
+      UI.connectStatus.textContent = local ? "On this device — no bridge needed" : status === "online" ? "Connected to " + S.workspace : S.statusText || "Offline";
     }
   }
 
@@ -3598,7 +3772,9 @@
     UI.statusSize.textContent = nlcFmtBytes(nlcByteLength(code));
     UI.statusDirty.textContent = S.dirty ? "Unsaved" : S.activePath ? "Saved" : "No file";
     UI.statusDirty.className = S.dirty ? "nlc-dirty" : "nlc-ok";
-    UI.statusRight.textContent = (S.status === "online" ? "● " : "○ ") + (S.clients || 0) + " tab" + (nlcNum(S.clients, 0) === 1 ? "" : "s") + " · v" + VERSION;
+    UI.statusRight.textContent =
+      (S.mode === "local" ? "◌ device" : (S.status === "online" ? "● " : "○ ") + (S.clients || 0) + " tab" + (nlcNum(S.clients, 0) === 1 ? "" : "s")) +
+      " · v" + VERSION;
   }
 
   function refreshUi() {
@@ -3676,32 +3852,77 @@
     window.addEventListener("pointercancel", up);
   }
 
-  function createNewFile() {
-    if (S.status !== "online") {
-      nlcToast("Connect the bridge to create files on disk", "warn");
-      return;
-    }
-    const raw = typeof prompt === "function" ? prompt("New file name", "new-mod.js") : "";
+  let dialogResolve = null;
+
+  function finishDialog(value) {
+    if (!dialogResolve) return;
+    const resolve = dialogResolve;
+    dialogResolve = null;
+    if (UI.dialog) UI.dialog.hidden = true;
+    resolve(value);
+  }
+
+  function nlcPrompt(opts) {
+    const o = opts || {};
+    if (!UI.dialog) return Promise.resolve(o.input ? (o.value == null ? "" : o.value) : true);
+    if (dialogResolve) finishDialog(null);
+    return new Promise((resolve) => {
+      dialogResolve = resolve;
+      UI.dialogTitle.textContent = o.title || "";
+      UI.dialogMessage.textContent = o.message || "";
+      UI.dialogInput.hidden = !o.input;
+      UI.dialogInput.value = o.value == null ? "" : String(o.value);
+      UI.dialogInput.placeholder = o.placeholder || "";
+      UI.dialogOk.textContent = o.confirm || "OK";
+      UI.dialogCancel.textContent = o.cancel || "Cancel";
+      UI.dialogOk.classList.toggle("danger", !!o.danger);
+      UI.dialog.hidden = false;
+      setTimeout(() => {
+        if (o.input) {
+          UI.dialogInput.focus();
+          UI.dialogInput.select();
+        } else {
+          UI.dialogOk.focus();
+        }
+      }, 30);
+    });
+  }
+
+  async function createNewFile() {
+    const raw = await nlcPrompt({
+      title: "New file",
+      message: S.mode === "local" ? "The file is saved on this device. No bridge needed." : "The file is created in the bridge workspace.",
+      input: true,
+      value: "new-mod.js",
+      placeholder: "mods/my-mod.js",
+      confirm: "Create",
+    });
     if (raw == null) return;
     let name = nlcNormPath(raw);
     if (!name) {
-      nlcToast("That name is not a safe workspace path", "error");
+      nlcToast("That name is not a safe file path", "error");
       return;
     }
     if (!/\.[a-z0-9]+$/i.test(name)) name += ".js";
     if ((S.files || []).some((f) => f.path === name)) {
-      openFile(name);
+      await openFile(name);
+      closeDrawer();
       return;
     }
     const code = newFileTemplate(nlcBaseName(name).replace(/\.[^.]+$/, ""));
-    api("/api/file", { method: "POST", body: { path: name, content: code, origin: "editor", reload: false } })
-      .then(async () => {
-        await refreshFiles();
-        await openFile(name, { force: true });
-        closeDrawer();
-        nlcToast("Created " + name, "info");
-      })
-      .catch((e) => nlcToast("Create: " + String((e && e.message) || e), "error"));
+    try {
+      if (S.mode === "local") {
+        nlcLocalFiles.write(name, code);
+      } else {
+        await api("/api/file", { method: "POST", body: { path: name, content: code, origin: "editor", reload: false } });
+      }
+      await refreshFiles();
+      await openFile(name, { force: true });
+      closeDrawer();
+      nlcToast("Created " + name, "info");
+    } catch (e) {
+      nlcToast("Create: " + String((e && e.message) || e), "error");
+    }
   }
 
   function toggleMore() {
@@ -3749,7 +3970,7 @@
     syncViewport();
     if (S.editor) S.editor.setValue(S.activeCode || "", { silent: true });
     if (S.console) S.console.setProblems(S.problems || []);
-    if (S.status !== "online" && !S.token) openConnect();
+    if (S.mode === "bridge" && S.status !== "online" && !S.token) openConnect();
     setTimeout(() => {
       if (S.editor && !S.connectOpen) S.editor.focus();
     }, 60);
@@ -3785,6 +4006,10 @@
       return;
     }
     if (e.key === "Escape") {
+      if (UI.dialog && !UI.dialog.hidden) {
+        finishDialog(null);
+        return;
+      }
       if (S.moreOpen) {
         closeMore();
         return;
@@ -3831,17 +4056,24 @@
       window.visualViewport.addEventListener("resize", syncViewport);
       window.visualViewport.addEventListener("scroll", syncViewport);
     }
-    if (S.token) {
+    const restorePanel = () => {
+      if (nlcSsGet("nab-live-reopen") === "1") {
+        nlcSsSet("nab-live-reopen", null);
+        setTimeout(() => openPanel(), 200);
+      }
+    };
+    if (S.mode === "local") {
+      nlcLocalFiles.seed();
+      S.files = nlcLocalFiles.list();
+      S.statusText = "On this device";
+      ensureActiveFile().then(restorePanel);
+    } else if (S.token) {
       connect({ persist: false }).then((ok) => {
-        if (ok && nlcSsGet("nab-live-reopen") === "1") {
-          nlcSsSet("nab-live-reopen", null);
-          setTimeout(() => openPanel(), 200);
-        }
+        if (ok) restorePanel();
       });
     } else {
       S.status = "offline";
       S.statusText = "Not connected";
-      renderShell();
     }
     renderShell();
   }
@@ -3865,6 +4097,22 @@
     if (code === S.savedCode && !S.dirty) {
       if (S.autoRun && !o.silent) await runActive({ mode: "soft", silent: true });
       return true;
+    }
+    if (S.mode === "local") {
+      try {
+        const written = nlcLocalFiles.write(S.activePath, code);
+        S.savedCode = code;
+        S.dirty = false;
+        S.drafts.delete(S.activePath);
+        updateSession(!!S.runningPath);
+        renderShell();
+        if (!o.silent) nlcToast("Saved " + written.path + " on this device", "info");
+        if (S.autoRun && !o.silent) await runActive({ mode: "soft", silent: true });
+        return true;
+      } catch (e) {
+        if (!o.silent) nlcToast("Save: " + String((e && e.message) || e), "error");
+        return false;
+      }
     }
     if (S.status !== "online") {
       S.drafts.set(S.activePath, code);
@@ -3927,7 +4175,7 @@
       if (!o.silent) nlcToast("Open a file first", "warn");
       return false;
     }
-    if (S.dirty && S.status === "online") {
+    if (S.dirty && canWriteFiles()) {
       const saved = await saveActive({ silent: true });
       if (!saved) return false;
     }
@@ -3988,8 +4236,13 @@
       existing = (FL_MODS_USER.list() || []).filter((m) => m.name === name);
     } catch {}
     if (existing.length) {
-      const ok = typeof confirm !== "function" || confirm('Replace the installed mod "' + name + '"?');
-      if (!ok) return false;
+      const ok = await nlcPrompt({
+        title: "Replace installed mod",
+        message: 'An installed copy named "' + name + '" already exists. Replace it?',
+        confirm: "Replace",
+        danger: true,
+      });
+      if (ok == null) return false;
       for (const mod of existing) {
         try {
           FL_MODS_USER.remove(mod.id);
@@ -4056,10 +4309,19 @@
   async function deleteFile(path) {
     const rel = nlcNormPath(path);
     if (!rel) return false;
-    const ok = typeof confirm !== "function" || confirm('Delete "' + rel + '" from the workspace?');
-    if (!ok) return false;
+    const ok = await nlcPrompt({
+      title: "Delete file",
+      message: 'Delete "' + rel + '"? This cannot be undone.',
+      confirm: "Delete",
+      danger: true,
+    });
+    if (ok == null) return false;
     try {
-      await api("/api/file/delete", { method: "POST", body: { path: rel, origin: "editor", clientId: S.clientId } });
+      if (S.mode === "local") {
+        nlcLocalFiles.remove(rel);
+      } else {
+        await api("/api/file/delete", { method: "POST", body: { path: rel, origin: "editor", clientId: S.clientId } });
+      }
       if (S.activePath === rel) {
         S.activePath = "";
         S.activeCode = "";
@@ -4168,7 +4430,14 @@
       return;
     }
     const current = S.activePath || "";
-    const answer = typeof prompt === "function" ? prompt("Open file:\n" + files.map((f) => f.path).slice(0, 40).join("\n"), current) : "";
+    const answer = await nlcPrompt({
+      title: "Open file",
+      message: "Type part of a file name. Available: " + files.map((f) => f.path).slice(0, 12).join(", "),
+      input: true,
+      value: current,
+      placeholder: "welcome.js",
+      confirm: "Open",
+    });
     if (answer == null) return;
     const needle = nlcNormPath(answer);
     if (!needle) return;
@@ -4198,6 +4467,8 @@
     runtime: NAB_LIVE,
     internals: {
       nlcNormPath,
+      nlcLocalFiles,
+      useLocalMode,
       nlcParseStack,
       nlcFmtBytes,
       nlcBridgeBase,
